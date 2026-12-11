@@ -1,0 +1,36 @@
+# ccvoice 配置。改完重新启动程序生效。
+
+[hotkey]
+# 触发键。写法：
+#   单个特殊键：alt_r（右 Option）、cmd_r、ctrl_r、shift_r、f13 ~ f20、space ……
+#   组合键：用 + 连接，例如 "ctrl+alt+space"、"cmd_r+f16"
+#   普通字母键：直接写字母，例如 "ctrl+alt+v"
+#   不确定按键叫什么：运行 `uv run python -m ccvoice --detect-key`，按一下就会打印出名字
+key = "alt_r"
+
+# hold：按住说话，松开结束
+# toggle：按一下开始，再按一下结束
+mode = "hold"
+
+[stt]
+model = "mlx-community/whisper-large-v3-turbo"
+language = "zh"
+# 提示词：告诉模型会中英混说；常用的项目名、命令名也可以写进来，帮助识别
+initial_prompt = "以下是普通话的技术对话，可能夹杂 English 单词，比如 commit、deploy、function。"
+
+[audio]
+# 录音短于这个秒数就丢弃
+min_seconds = 0.3
+# 音量门限：录音里最响的 30ms 的 RMS 低于这个值就当作静音丢弃
+# 每次识别都会打印实测音量，可以据此调整
+silence_rms = 0.01
+
+[filter]
+# Whisper 在静音或噪声上常编出的话；识别结果包含这些词就整条丢弃
+hallucination_phrases = [
+  "请不吝点赞", "点赞订阅", "谢谢观看", "感谢观看", "字幕由", "明镜与点点",
+]
+
+[corrections]
+# 识别后的纠错表："错写" = "正写"
+# "克劳德" = "Claude"

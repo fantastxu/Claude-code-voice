@@ -1,4 +1,4 @@
-"""全局快捷键录音 → 本地转写 → 粘贴到当前焦点窗口；Claude Code 回复完后朗读回复。
+"""全局快捷键录音 → 本地转写（mlx-whisper 或 faster-whisper） → 粘贴到当前焦点窗口；Claude Code 回复完后朗读回复。
 
   uv run python -m ccvoice                 # 开始使用
   uv run python -m ccvoice --install-hooks # 把朗读用的 hook 装进 ~/.claude/settings.json
@@ -24,7 +24,7 @@ from .hook import PID_FILE
 from .hotkey import PERMISSION_HINT, HotkeyListener, detect_keys
 from .recorder import SR, Recorder, loudness
 from .readable import to_speech
-from .stt import Transcriber, clean
+from .stt import Transcriber, clean, load_audio
 
 
 def process(audio: np.ndarray, cfg, tr: Transcriber) -> str | None:
@@ -77,15 +77,17 @@ def main():
     if args.say:
         _say_and_wait(to_speech(args.say, cfg.tts_max_chars), cfg)
         return
-    tr = Transcriber(cfg)
-    print("加载模型并预热……", flush=True)
+    try:
+        tr = Transcriber(cfg)
+    except RuntimeError as e:
+        sys.exit(str(e))
+    print(f"加载模型并预热（{tr.engine}：{tr.model}）……", flush=True)
     t = time.perf_counter()
     tr.warmup()
     print(f"就绪（{time.perf_counter() - t:.1f}s）", flush=True)
 
     if args.file:
-        import mlx_whisper
-        process(np.array(mlx_whisper.audio.load_audio(str(args.file))), cfg, tr)
+        process(load_audio(args.file), cfg, tr)
         return
 
     speaker = _make_speaker(cfg)

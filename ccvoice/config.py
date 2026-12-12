@@ -6,13 +6,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config.toml"
+STT_ENGINES = ("auto", "mlx", "faster-whisper")
 
 
 @dataclass
 class Config:
     hotkey: str = "alt_r"
     mode: str = "hold"  # hold | toggle
-    model: str = "mlx-community/whisper-large-v3-turbo"
+    engine: str = "auto"  # auto | mlx | faster-whisper
+    model: str = ""       # 空：用所选引擎的默认模型
     language: str = "zh"
     initial_prompt: str | None = None
     add_period: bool = True
@@ -40,6 +42,7 @@ def load(path: Path | None = None) -> Config:
     cfg = Config(
         hotkey=hk.get("key", d.hotkey),
         mode=hk.get("mode", d.mode),
+        engine=stt.get("engine", d.engine),
         model=stt.get("model", d.model),
         language=stt.get("language", d.language),
         initial_prompt=stt.get("initial_prompt") or None,
@@ -59,6 +62,8 @@ def load(path: Path | None = None) -> Config:
     )
     if cfg.mode not in ("hold", "toggle"):
         raise ValueError(f"hotkey.mode 只能是 hold 或 toggle，现在是 {cfg.mode!r}")
+    if cfg.engine not in STT_ENGINES:
+        raise ValueError(f"stt.engine 只能是 {' / '.join(STT_ENGINES)}，现在是 {cfg.engine!r}")
     if cfg.output not in ("paste", "print"):
         raise ValueError(f"output.mode 只能是 paste 或 print，现在是 {cfg.output!r}")
     return cfg

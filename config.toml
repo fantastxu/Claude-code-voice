@@ -22,7 +22,15 @@ auto_enter = false
 restore_clipboard = true
 
 [stt]
-model = "mlx-community/whisper-large-v3-turbo"
+# 转写引擎：
+#   auto：苹果芯片的 Mac 用 mlx，其它机器（Intel Mac、Windows、Linux）用 faster-whisper
+#   mlx：mlx-whisper，只能在苹果芯片的 Mac 上用，最快
+#   faster-whisper：哪里都能用；先运行一次 `uv sync --extra faster` 安装
+engine = "auto"
+# 模型。留空就用所选引擎的默认模型：
+#   mlx → mlx-community/whisper-large-v3-turbo
+#   faster-whisper → large-v3-turbo（只用 CPU 时嫌慢可以改成 small 或 base）
+model = ""
 language = "zh"
 # 提示词：告诉模型会中英混说；常用的项目名、命令名也可以写进来，帮助识别
 initial_prompt = "以下是普通话的技术对话，可能夹杂 English 单词，比如 commit、deploy、function。"

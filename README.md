@@ -3,7 +3,7 @@
 在 Mac 上用中文和 Claude Code 语音交流。方案见 [claude-code-voice.md](claude-code-voice.md)。
 
 当前进度：**里程碑 3**：
-- **说**：按全局快捷键录音，用 mlx-whisper 在本地转写，把文字粘贴到当前焦点窗口（比如 Claude Code 所在的终端）。
+- **说**：按全局快捷键录音，在本地转写（苹果芯片用 mlx-whisper，其它机器可用 faster-whisper），把文字粘贴到当前焦点窗口（比如 Claude Code 所在的终端）。
 - **听**：在 Claude Code 会话里用 `/speak on` 启动后台程序并开启朗读后，每次回复完通过 Stop hook 把回复清洗后用 edge-tts 流式读出来；按快捷键说话或发送新消息时停止朗读。
 
 ## 运行
@@ -48,6 +48,8 @@ uv run python -m ccvoice --uninstall-hooks  # 全部移除，其它 hook 不受�
 - `hotkey.mode`：`hold` 是按住说话、松开结束；`toggle` 是按一下开始、再按一下结束。
 - `output.mode`：`paste` 是粘贴到当前焦点窗口，`print` 是只打印。
 - `output.auto_enter`：粘贴后是否自动按回车发送，默认关。
+- `stt.engine`：转写引擎。`auto`（默认）在苹果芯片的 Mac 上用 mlx-whisper，其它机器用 faster-whisper；也可以直接写 `mlx` 或 `faster-whisper`。用 faster-whisper 前先运行一次 `uv sync --extra faster`。
+- `stt.model`：转写模型，留空用引擎的默认模型。
 - `audio.silence_rms`：静音门限。每次识别都会打印实测音量，按需调整。
 - `corrections`：识别后的纠错表。
 - `tts.enabled` / `voice` / `rate` / `pitch` / `max_chars`：朗读开关、音色、语速、音调、最长朗读字数。

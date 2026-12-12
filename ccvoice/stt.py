@@ -1,38 +1,98 @@
-"""本地语音识别（mlx-whisper）和识别后的文字清理。"""
+"""语音识别（mlx-whisper 或 faster-whisper，按配置切换）和识别后的文字清理。"""
 from __future__ import annotations
 
+import platform
 import re
+import subprocess
+import sys
+from typing import Callable
 
-import mlx_whisper
 import numpy as np
 
 from .config import Config
 
-
 TAIL_SILENCE = 0.4  # 秒
+SR = 16000
+DEFAULT_MODELS = {
+    "mlx": "mlx-community/whisper-large-v3-turbo",
+    "faster-whisper": "large-v3-turbo",
+}
+
+
+def resolve_engine(name: str) -> str:
+    """auto：苹果芯片的 Mac 用 mlx，其它机器用 faster-whisper。"""
+    if name == "auto":
+        apple_silicon = sys.platform == "darwin" and platform.machine() == "arm64"
+        return "mlx" if apple_silicon else "faster-whisper"
+    return name
+
+
+def _mlx(cfg: Config, model: str) -> Callable[[np.ndarray], str]:
+    try:
+        import mlx_whisper
+    except ImportError as e:
+        raise RuntimeError("转写引擎 mlx 只能在苹果芯片的 Mac 上用；"
+                           "其它机器请在 config.toml 里把 stt.engine 改成 faster-whisper") from e
+
+    def run(audio: np.ndarray) -> str:
+        r = mlx_whisper.transcribe(
+            audio,
+            path_or_hf_repo=model,
+            language=cfg.language,               # 固定语言，短句才不会被判错
+            initial_prompt=cfg.initial_prompt,
+            condition_on_previous_text=False,    # 不让上一段的错误延续
+            fp16=True,
+            verbose=None,
+        )
+        return r["text"]
+    return run
+
+
+def _faster_whisper(cfg: Config, model: str) -> Callable[[np.ndarray], str]:
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as e:
+        raise RuntimeError("转写引擎 faster-whisper 还没安装，请先运行：uv sync --extra faster") from e
+    m = WhisperModel(model, device="auto", compute_type="auto")  # 没有 NVIDIA 显卡就用 CPU
+
+    def run(audio: np.ndarray) -> str:
+        segments, _ = m.transcribe(
+            audio,
+            language=cfg.language,
+            initial_prompt=cfg.initial_prompt,
+            condition_on_previous_text=False,
+        )
+        return "".join(s.text for s in segments)
+    return run
+
+
+_ENGINES = {"mlx": _mlx, "faster-whisper": _faster_whisper}
 
 
 class Transcriber:
     def __init__(self, cfg: Config):
         self.cfg = cfg
+        self.engine = resolve_engine(cfg.engine)
+        self.model = cfg.model or DEFAULT_MODELS[self.engine]
+        self._run = _ENGINES[self.engine](cfg, self.model)
 
     def warmup(self):
-        self.transcribe_raw(np.zeros(16000, dtype=np.float32))
+        self.transcribe_raw(np.zeros(SR, dtype=np.float32))
 
     def transcribe_raw(self, audio: np.ndarray) -> str:
         audio = np.asarray(audio, dtype=np.float32)
         # 松开按键时录音戛然而止，模型会以为话没说完而在句尾打逗号；补一段静音让它听出句子结束
-        audio = np.concatenate([audio, np.zeros(int(16000 * TAIL_SILENCE), dtype=np.float32)])
-        r = mlx_whisper.transcribe(
-            audio,
-            path_or_hf_repo=self.cfg.model,
-            language=self.cfg.language,          # 固定语言，短句才不会被判错
-            initial_prompt=self.cfg.initial_prompt,
-            condition_on_previous_text=False,    # 不让上一段的错误延续
-            fp16=True,
-            verbose=None,
-        )
-        return r["text"].strip()
+        audio = np.concatenate([audio, np.zeros(int(SR * TAIL_SILENCE), dtype=np.float32)])
+        return self._run(audio).strip()
+
+
+def load_audio(path) -> np.ndarray:
+    """用 ffmpeg 把任意音频文件解码成 16kHz 单声道 float32。"""
+    out = subprocess.run(
+        ["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(path),
+         "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
+        capture_output=True, check=True).stdout
+    return np.frombuffer(out, dtype=np.float32)
 
 
 _PUNCT_RUN = re.compile(r"[，,、；;：:\s]*([。！？!?])[，,。！？!?\s]*$")

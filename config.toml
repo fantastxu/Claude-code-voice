@@ -12,11 +12,22 @@ key = "alt_r"
 # toggle：按一下开始，再按一下结束
 mode = "hold"
 
+[output]
+# paste：粘贴到当前焦点窗口（比如 Claude Code 所在的终端），同时在本窗口打印
+# print：只在本窗口打印
+mode = "paste"
+# 粘贴后自动按回车发送。默认关：留给你看一眼再自己按回车
+auto_enter = false
+# 粘贴完把剪贴板恢复成原来的内容
+restore_clipboard = true
+
 [stt]
 model = "mlx-community/whisper-large-v3-turbo"
 language = "zh"
 # 提示词：告诉模型会中英混说；常用的项目名、命令名也可以写进来，帮助识别
 initial_prompt = "以下是普通话的技术对话，可能夹杂 English 单词，比如 commit、deploy、function。"
+# 中文句子结尾是逗号或没有标点时，自动改成/补上句号
+add_period = true
 
 [audio]
 # 录音短于这个秒数就丢弃

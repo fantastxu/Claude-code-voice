@@ -28,6 +28,7 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pynput" },
+    { name = "pyobjc-framework-cocoa" },
     { name = "sounddevice" },
 ]
 
@@ -36,6 +37,7 @@ requires-dist = [
     { name = "mlx-whisper", specifier = ">=0.4.3" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pynput", specifier = ">=1.8.2" },
+    { name = "pyobjc-framework-cocoa", specifier = ">=13.1" },
     { name = "sounddevice", specifier = ">=0.5.6" },
 ]
 

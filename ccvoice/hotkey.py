@@ -1,6 +1,7 @@
 """全局快捷键：支持单键（alt_r、f15）和组合键（ctrl+alt+space），hold / toggle 两种模式。"""
 from __future__ import annotations
 
+import threading
 from typing import Callable
 
 from pynput import keyboard
@@ -44,15 +45,17 @@ class HotkeyListener:
         self.mode = mode
         self.on_start, self.on_stop = on_start, on_stop
         self.pressed: set[str] = set()
+        self._lock = threading.Lock()
         self.combo_down = False
         self.recording = False
         self.listener = keyboard.Listener(on_press=self._press, on_release=self._release)
 
     def _press(self, key):
         kid = key_id(key)
-        if kid is None or kid in self.pressed:
-            return  # 自动重复
-        self.pressed.add(kid)
+        with self._lock:
+            if kid is None or kid in self.pressed:
+                return  # 自动重复
+            self.pressed.add(kid)
         if not self.combo_down and self.combo <= self.pressed:
             self.combo_down = True
             if self.mode == "hold" or not self.recording:
@@ -64,12 +67,18 @@ class HotkeyListener:
 
     def _release(self, key):
         kid = key_id(key)
-        self.pressed.discard(kid)
+        with self._lock:
+            self.pressed.discard(kid)
         if self.combo_down and kid in self.combo:
             self.combo_down = False
             if self.mode == "hold" and self.recording:
                 self.recording = False
                 self.on_stop()
+
+    def held(self) -> set[str]:
+        """当前按住的键（线程安全的拷贝）。"""
+        with self._lock:
+            return set(self.pressed)
 
     def start(self):
         self.listener.start()
@@ -94,6 +103,8 @@ def detect_keys():
 
 
 PERMISSION_HINT = (
-    "⚠️  没有收到监听按键的权限。请到 系统设置 → 隐私与安全性 → 输入监控（以及 辅助功能）"
-    "里打开你正在用的终端 App，然后完全退出终端（Cmd+Q）再重新打开。"
+    "⚠️  没有收到监听按键的权限。请到 系统设置 → 隐私与安全性 → 辅助功能"
+    "（新版 macOS 叫 Device Control and Data Access）**和** 输入监控（Input Monitoring），"
+    "两个列表里都要打开你正在用的终端 App（只开输入监控不够，检查的是辅助功能），"
+    "然后完全退出终端（Cmd+Q）再重新打开。"
 )

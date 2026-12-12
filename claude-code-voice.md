@@ -91,21 +91,23 @@ def stream_tts(text, on_pcm, voice="zh-CN-XiaoyiNeural", rate="+10%", pitch="+20
 
 ## 4. 怎么接到 Claude Code 上（新项目要做的部分）
 
-> 以下是方案设计，**还没在 Claude Code 上验证过**。动手前先确认两件事：一是 Claude Code 现在是否已经内置语音输入（例如 `/voice` 一类的功能），有的话输入部分可以直接用；二是 hooks 的输入字段，以 Claude Code 官方文档为准。
+> 动手前确认过的两件事（2026-12-11，Claude Code 2.1.346）：
+> - Claude Code 自带语音听写（`/voice`），但它的[支持语言列表](https://code.claude.com/docs/en/voice-dictation)里**没有中文**，设置成不支持的语言会退回英文；而且音频要发到 Anthropic 的服务器上转写。所以中文输入仍然要自己做。
+> - Stop hook 的输入里直接有 `last_assistant_message` 字段，见[官方 hooks 文档](https://code.claude.com/docs/en/hooks)。
 
 ### 方案 A（推荐先做）：语音输入法 + Stop hook 朗读
 
 **输入**：做一个常驻的小程序（菜单栏或后台进程）：
 1. 全局快捷键（例如按住右 Option）开始录音，松开结束。
 2. 用 mlx-whisper 本地转写。
-3. 把文字粘贴到当前焦点窗口（Claude Code 所在的终端）：`pbcopy` + 用 `osascript` 模拟 Cmd+V。是否自动按回车可以做成开关，建议默认不按，留给人看一眼再发。
+3. 把文字粘贴到当前焦点窗口（Claude Code 所在的终端）：写入剪贴板，模拟 Cmd+V，再恢复原来的剪贴板。实际实现用的是 pyobjc 加 pynput，没有用 `pbcopy` 和 `osascript`，这样只需要“辅助功能”权限，不用再授权控制“System Events”。是否自动按回车可以做成开关，建议默认不按，留给人看一眼再发。
 4. 需要的权限：终端或这个程序的“麦克风”、“输入监控”（全局快捷键）、“辅助功能”（模拟按键）。
 
 好处是不改 Claude Code、任何 App 都能用，相当于一个本地的中文语音输入法。
 
 **输出**：用 Claude Code 的 **Stop hook**：
-1. Claude 每次回复完会触发 Stop hook，hook 通过 stdin 收到 JSON，里面有 `transcript_path`（会话记录 JSONL 的路径）。
-2. 脚本从 transcript 里读出最后一条 assistant 文本。
+1. Claude 每次回复完会触发 Stop hook，hook 通过 stdin 收到 JSON。
+2. 直接读其中的 `last_assistant_message` 字段，就是这一轮的最终回复。不要去解析 `transcript_path`：官方文档说明 Stop 触发时，transcript 文件里不一定已经有最后这条回复。
 3. **清洗成适合朗读的文字**：去掉代码块、表格、Markdown 符号、文件路径和 URL。代码块可以替换成“（代码略）”。
 4. **太长就只读摘要**：比如超过 200 字时，只读第一段，或者用便宜的模型生成一两句口语摘要再读。
 5. **hook 必须立刻返回**：把朗读放到后台进程里跑（`nohup … &`，或者交给常驻的 TTS 服务），不要阻塞 Claude Code。

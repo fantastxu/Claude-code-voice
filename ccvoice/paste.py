@@ -46,6 +46,11 @@ def wait_modifiers_released(pressed: Callable[[], set[str]], timeout: float = 2.
         time.sleep(0.02)
 
 
+def frontmost_app() -> str:
+    app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    return str(app.localizedName()) if app else "?"
+
+
 def paste(text: str, *, auto_enter: bool = False, restore_clipboard: bool = True,
           restore_delay: float = 0.5):
     pb = AppKit.NSPasteboard.generalPasteboard()

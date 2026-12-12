@@ -23,6 +23,11 @@ class Config:
     output: str = "paste"  # paste | print
     auto_enter: bool = False
     restore_clipboard: bool = True
+    tts_enabled: bool = True
+    tts_voice: str = "zh-CN-XiaoyiNeural"
+    tts_rate: str = "+10%"
+    tts_pitch: str = "+20Hz"
+    tts_max_chars: int = 200
 
 
 def load(path: Path | None = None) -> Config:
@@ -30,7 +35,7 @@ def load(path: Path | None = None) -> Config:
     raw = tomllib.loads(path.read_text("utf-8")) if path.exists() else {}
     hk, stt = raw.get("hotkey", {}), raw.get("stt", {})
     audio, flt = raw.get("audio", {}), raw.get("filter", {})
-    out = raw.get("output", {})
+    out, tts = raw.get("output", {}), raw.get("tts", {})
     d = Config()
     cfg = Config(
         hotkey=hk.get("key", d.hotkey),
@@ -46,6 +51,11 @@ def load(path: Path | None = None) -> Config:
         output=out.get("mode", d.output),
         auto_enter=bool(out.get("auto_enter", d.auto_enter)),
         restore_clipboard=bool(out.get("restore_clipboard", d.restore_clipboard)),
+        tts_enabled=bool(tts.get("enabled", d.tts_enabled)),
+        tts_voice=tts.get("voice", d.tts_voice),
+        tts_rate=tts.get("rate", d.tts_rate),
+        tts_pitch=tts.get("pitch", d.tts_pitch),
+        tts_max_chars=int(tts.get("max_chars", d.tts_max_chars)),
     )
     if cfg.mode not in ("hold", "toggle"):
         raise ValueError(f"hotkey.mode 只能是 hold 或 toggle，现在是 {cfg.mode!r}")

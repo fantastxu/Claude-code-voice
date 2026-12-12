@@ -29,6 +29,16 @@ initial_prompt = "以下是普通话的技术对话，可能夹杂 English 单�
 # 中文句子结尾是逗号或没有标点时，自动改成/补上句号
 add_period = true
 
+[tts]
+# 朗读 Claude Code 的回复（需要先运行一次 `uv run python -m ccvoice --install-hooks`）
+enabled = true
+# 音色。列出所有中文音色：uv run edge-tts --list-voices | grep zh-CN
+voice = "zh-CN-XiaoyiNeural"
+rate = "+10%"
+pitch = "+20Hz"
+# 回复太长时只读前面这么多字（按段落截断），后面提示“请看屏幕”。0 表示不限
+max_chars = 200
+
 [audio]
 # 录音短于这个秒数就丢弃
 min_seconds = 0.3

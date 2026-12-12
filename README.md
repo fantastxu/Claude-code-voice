@@ -2,7 +2,9 @@
 
 在 Mac 上用中文和 Claude Code 语音交流。方案见 [claude-code-voice.md](claude-code-voice.md)。
 
-当前进度：**里程碑 2**：按全局快捷键录音，用 mlx-whisper 在本地转写，把文字粘贴到当前焦点窗口（比如 Claude Code 所在的终端）。
+当前进度：**里程碑 3**：
+- **说**：按全局快捷键录音，用 mlx-whisper 在本地转写，把文字粘贴到当前焦点窗口（比如 Claude Code 所在的终端）。
+- **听**：在 Claude Code 会话里用 `/speak on` 启动后台程序并开启朗读后，每次回复完通过 Stop hook 把回复清洗后用 edge-tts 流式读出来；按快捷键说话或发送新消息时停止朗读。
 
 ## 运行
 
@@ -10,7 +12,33 @@
 uv run python -m ccvoice                # 开始使用（默认按住右 Option 说话）
 uv run python -m ccvoice --detect-key   # 查看某个键在配置里怎么写
 uv run python -m ccvoice --file a.wav   # 不用麦克风，转写一个音频文件
+uv run python -m ccvoice --say "你好"    # 试听朗读的音色和语速
 ```
+
+### 在 Claude Code 里用（推荐）
+
+先装一次：
+
+```bash
+uv run python -m ccvoice --install-hooks    # 加入 Stop / UserPromptSubmit hook 和 /speak、/speak-quit 命令
+uv run python -m ccvoice --uninstall-hooks  # 全部移除，其它 hook 不受影响
+```
+
+平时什么都不运行。在任意一个 Claude Code 会话里：
+
+- `/speak on`：后台没在运行就先启动 ccvoice（不占终端窗口，快捷键说话立即可用），并开启**本会话**的朗读
+- `/speak off`：关闭本会话的朗读，快捷键说话仍可用
+- `/speak`：切换本会话的朗读
+- `/speak-quit`：关掉后台的 ccvoice，所有会话的朗读也一起关闭
+
+后台程序的日志在 `~/.cache/ccvoice/ccvoice.log`。它从 Claude Code 里启动，沿用运行 Claude Code 的终端 App 的麦克风、输入监控、辅助功能权限。朗读开关按会话记录，`/clear` 之后算新会话，需要重新开启。
+
+上面的 `uv run python -m ccvoice` 是前台运行方式，用于调试；不要和后台的同时运行，否则一次说话会粘贴两遍。
+
+- 朗读由后台的 ccvoice 负责：hook 脚本（ccvoice/hook.py）只把消息转给它，然后立刻退出。ccvoice 没在运行、或本会话没开启朗读时，hook 什么都不做。
+- 装完后，已经打开的 Claude Code 会话要重启才会生效。
+- 只读自然语言部分：代码块、表格、链接不读，路径只读文件名；太长时只读前 `tts.max_chars` 个字。
+- edge-tts 是微软的在线服务（非官方接口），回复文字会发到微软服务器合成语音。
 
 ## 设置
 
@@ -22,6 +50,7 @@ uv run python -m ccvoice --file a.wav   # 不用麦克风，转写一个音频�
 - `output.auto_enter`：粘贴后是否自动按回车发送，默认关。
 - `audio.silence_rms`：静音门限。每次识别都会打印实测音量，按需调整。
 - `corrections`：识别后的纠错表。
+- `tts.enabled` / `voice` / `rate` / `pitch` / `max_chars`：朗读开关、音色、语速、音调、最长朗读字数。
 
 ## macOS 权限
 

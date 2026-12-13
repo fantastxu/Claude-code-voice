@@ -108,7 +108,7 @@ uv run python -m ccvoice --install-hooks
 
 | 命令 | 作用 |
 |---|---|
-| `/speak on` | 开启本会话的朗读。后台程序没在运行就先启动；代码或 `config.toml` 改过的话，会自动重启后台程序让改动生效 |
+| `/speak on` | 开启本会话的朗读。后台程序没在运行就先启动；代码或设置改过的话，会自动重启后台程序让改动生效 |
 | `/speak off` | 关闭本会话的朗读，快捷键语音输入照常可用 |
 | `/speak` | 切换本会话的朗读开关 |
 | `/speak restart` | 重启后台程序，并开启本会话的朗读 |
@@ -140,12 +140,12 @@ key = "f15"
 | `feedback.menubar` | 是否显示菜单栏图标 |
 | `stt.engine` | 转写引擎：`auto`（默认，苹果芯片用 mlx，其它机器用 faster-whisper）、`mlx`、`faster-whisper`。用 faster-whisper 前要先运行一次 `uv sync --extra faster` |
 | `stt.model` | 转写模型，留空就用引擎的默认模型 |
-| `stt.initial_prompt` | 给模型的提示词。把你常说的项目名、命令名写进去，能提高识别准确率 |
+| `stt.initial_prompt` | 给模型的提示词。留空就用所选语言的默认提示词。填了会替换默认提示词，所以记得在里面保留“会夹英文单词”的说明；把你常说的项目名、命令名写进去，能提高识别准确率 |
 | `audio.silence_rms` | 静音门限。每次识别都会打印实测音量，可以据此调整 |
-| `filter.hallucination_phrases` | 识别结果里出现这些词就整条丢弃 |
+| `filter.hallucination_phrases` | 识别结果里出现这些词就整条丢弃。每种语言已经自带一份，这里写的是额外再加的 |
 | `corrections` | 纠错表，格式是 `"错写" = "正写"` |
 | `tts.voice` / `rate` / `pitch` | 朗读的音色、语速、音调。留空就用所选语言的默认值。列出某种语言的音色：`uv run edge-tts --list-voices \| grep zh-CN`（日文 `ja-JP`，西班牙文 `es-`，英文 `en-US`） |
-| `tts.max_chars` | 最多读多少字，超出的部分提示“请看屏幕”。填 0 表示不限 |
+| `tts.max_chars` | 最多读多少字，超出的部分提示“请看屏幕”。填 0 表示不限。默认值随语言不同：中文 200，日文 250，西班牙文和英文 500 |
 
 ## 其它用法
 
@@ -181,6 +181,7 @@ Claude 回复完 → Stop hook → 后台程序（本地 Unix socket）→ 整�
 - **edge-tts 是非官方接口**：它借用的是微软 Edge 浏览器“大声朗读”的服务，免费，但可能被限制或失效，也不适合商用。没有网络时不会朗读。
 - **长回复不做摘要**：只读开头一段，后面的内容需要看屏幕。
 - **菜单栏图标可能看不到**：带刘海的 MacBook 上，菜单栏图标太多时会被刘海挡住。接了外接显示器的话，可以在外接显示器的菜单栏上找。
+- **日文会把英文术语写成片假名**：语言设成 `ja` 时，Whisper 通常把 commit 写成 コミット。想要英文拼写，可以在 `corrections` 里加上 `"コミット" = "commit"` 这样的条目。
 - **背景噪声大时可能误识别**：误按快捷键、只录到噪声时，偶尔会识别出乱码。可以调高 `audio.silence_rms`。
 
 ## 常见问题

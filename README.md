@@ -108,7 +108,7 @@ After changing permissions, **quit the terminal completely with Cmd+Q** and reop
 
 | Command | What it does |
 |---|---|
-| `/speak on` | Turn on spoken replies for this session. Starts the background process if needed, and restarts it automatically if the code or `config.toml` has changed |
+| `/speak on` | Turn on spoken replies for this session. Starts the background process if needed, and restarts it automatically if the code or your settings have changed |
 | `/speak off` | Turn off spoken replies for this session. Dictation still works |
 | `/speak` | Toggle spoken replies for this session |
 | `/speak restart` | Restart the background process and turn on spoken replies for this session |
@@ -140,19 +140,19 @@ key = "f15"
 | `feedback.menubar` | Show the menu bar icon |
 | `stt.engine` | Transcription engine: `auto` (default: mlx on Apple Silicon, faster-whisper elsewhere), `mlx`, or `faster-whisper`. Run `uv sync --extra faster` once before using faster-whisper |
 | `stt.model` | Transcription model. Leave empty for the engine's default |
-| `stt.initial_prompt` | Prompt for the model. Adding project and command names you often say improves accuracy |
+| `stt.initial_prompt` | Prompt for the model. Leave empty for the language's default. A value replaces the default, so keep a mention of English terms in it; adding project and command names you often say improves accuracy |
 | `audio.silence_rms` | Silence threshold. Every transcription prints the measured loudness to help you tune it |
-| `filter.hallucination_phrases` | Results containing any of these phrases are discarded |
+| `filter.hallucination_phrases` | Results containing any of these phrases are discarded. Each language already has its own list; these are added to it |
 | `corrections` | Correction table: `"wrong" = "right"` |
 | `tts.voice` / `rate` / `pitch` | Voice, speed and pitch. Leave empty for the language's default. List the voices for a language with `uv run edge-tts --list-voices \| grep ja-JP` (or `zh-CN`, `es-`, `en-US`) |
-| `tts.max_chars` | Maximum characters to read; the rest is left for the screen. 0 means no limit |
+| `tts.max_chars` | Maximum characters to read; the rest is left for the screen. 0 means no limit. The default depends on the language (200 for Chinese, 250 for Japanese, 500 for Spanish and English) |
 
 ## Other commands
 
 ```bash
 uv run python -m ccvoice                    # Run in the foreground (for debugging; logs go to the terminal)
 uv run python -m ccvoice --file a.wav       # Transcribe an audio file instead of the microphone
-uv run python -m ccvoice --say "你好"        # Preview the voice and speed
+uv run python -m ccvoice --say "Hello"       # Preview the voice and speed
 uv run python -m ccvoice --uninstall-hooks  # Remove the hooks and /speak commands from Claude Code
 ```
 
@@ -181,6 +181,7 @@ Claude finishes → Stop hook → background process (local Unix socket) → con
 - **edge-tts is an unofficial API**: it uses the service behind Microsoft Edge's Read Aloud. It's free but could be throttled or stop working, and it isn't meant for commercial use. Nothing is read aloud without an internet connection.
 - **No summaries for long replies**: only the beginning is read; the rest is on screen.
 - **The menu bar icon may be hidden**: on MacBooks with a notch, a crowded menu bar can hide it behind the notch. With an external display, look in that display's menu bar.
+- **Japanese writes English terms in katakana**: Whisper usually writes commit as コミット when the language is `ja`. Add entries like `"コミット" = "commit"` to `corrections` if you want English spelling.
 - **Noise can cause misrecognition**: an accidental press that only records background noise occasionally produces garbage text. Raise `audio.silence_rms` if this happens.
 
 ## Troubleshooting

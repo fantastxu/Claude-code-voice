@@ -1,4 +1,4 @@
-"""把文字粘贴到当前焦点窗口：写剪贴板 → 模拟 Cmd+V →（可选）回车 → 恢复原剪贴板。"""
+"""Paste text into the focused window: set the clipboard → simulate Cmd+V → (optionally) Enter → restore the clipboard."""
 from __future__ import annotations
 
 import time
@@ -13,7 +13,7 @@ _kb = Controller()
 
 
 def _snapshot(pb) -> list[dict[str, bytes]]:
-    """保存剪贴板里所有条目的所有类型（文字、图片、文件等）。"""
+    """Save every type of every clipboard item (text, images, files, ...)."""
     saved = []
     for item in pb.pasteboardItems() or []:
         entry = {}
@@ -40,7 +40,7 @@ def _restore(pb, saved: list[dict[str, bytes]]):
 
 
 def wait_modifiers_released(pressed: Callable[[], set[str]], timeout: float = 2.0):
-    """等用户松开所有修饰键，否则 Cmd+V 会变成 Ctrl+Cmd+V 之类的组合。"""
+    """Wait until all modifier keys are released, or Cmd+V would become something like Ctrl+Cmd+V."""
     end = time.monotonic() + timeout
     while pressed() & MODIFIERS and time.monotonic() < end:
         time.sleep(0.02)
@@ -63,10 +63,10 @@ def paste(text: str, *, auto_enter: bool = False, restore_clipboard: bool = True
     with _kb.pressed(Key.cmd):
         _kb.tap("v")
     if auto_enter:
-        time.sleep(0.15)  # 等目标程序处理完粘贴，否则回车可能落在粘贴内容中间
+        time.sleep(0.15)  # let the target app finish pasting, or Enter may land in the middle
         _kb.tap(Key.enter)
 
     if saved is not None:
-        time.sleep(restore_delay)  # 目标程序读剪贴板是异步的，太早恢复会粘贴成旧内容
-        if pb.changeCount() == our_change:  # 期间用户自己复制了东西就不覆盖
+        time.sleep(restore_delay)  # apps read the clipboard asynchronously; restoring too early pastes the old contents
+        if pb.changeCount() == our_change:  # don't overwrite something the user copied meanwhile
             _restore(pb, saved)

@@ -1,4 +1,4 @@
-"""麦克风录音：16kHz 单声道 float32。按下时打开麦克风，松开时关闭。"""
+"""Microphone recording: 16 kHz mono float32. The mic opens on key press and closes on release."""
 from __future__ import annotations
 
 import threading
@@ -39,7 +39,7 @@ class Recorder:
 
 
 def loudness(audio: np.ndarray, frame: int = SR * 30 // 1000) -> float:
-    """最响的 30ms 片段的 RMS。"""
+    """RMS of the loudest 30 ms window."""
     n = len(audio) // frame
     if n == 0:
         return float(np.sqrt(np.mean(audio**2))) if len(audio) else 0.0

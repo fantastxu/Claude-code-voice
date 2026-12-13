@@ -1,4 +1,4 @@
-"""状态提示：开始 / 结束录音时的提示音，和菜单栏图标（空闲、录音中、识别中各一种颜色）。"""
+"""Status feedback: sounds at the start/end of recording, and a menu bar icon (a color each for idle, recording, transcribing)."""
 from __future__ import annotations
 
 import threading
@@ -9,18 +9,20 @@ import objc
 from Foundation import NSObject
 from PyObjCTools import AppHelper
 
+from .messages import t
+
 IDLE, RECORDING, TRANSCRIBING = "idle", "recording", "transcribing"
 
-# 图标（SF Symbols）、颜色（None 表示跟随系统菜单栏的颜色）、菜单里显示的说明
+# icon (SF Symbols), color (None follows the menu bar's color), message key for the menu text
 _LOOK = {
-    IDLE: ("mic", None, "空闲"),
-    RECORDING: ("mic.fill", AppKit.NSColor.systemRedColor, "录音中"),
-    TRANSCRIBING: ("mic.fill", AppKit.NSColor.systemOrangeColor, "识别中"),
+    IDLE: ("mic", None, "state_idle"),
+    RECORDING: ("mic.fill", AppKit.NSColor.systemRedColor, "state_recording"),
+    TRANSCRIBING: ("mic.fill", AppKit.NSColor.systemOrangeColor, "state_transcribing"),
 }
 
 
 class Sounds:
-    """系统提示音（/System/Library/Sounds 里的名字，比如 Tink、Pop）。名字留空就不放。"""
+    """System sounds (names from /System/Library/Sounds, e.g. Tink, Pop). An empty name plays nothing."""
 
     def __init__(self, start: str, stop: str, volume: float):
         self._start = self._load(start, volume)
@@ -32,7 +34,7 @@ class Sounds:
             return None
         s = AppKit.NSSound.soundNamed_(name)
         if s is None:
-            print(f"  （找不到提示音 {name!r}，不放了）", flush=True)
+            print(t("sound_missing", name=name), flush=True)
             return None
         s.setVolume_(volume)
         return s
@@ -44,7 +46,7 @@ class Sounds:
     @staticmethod
     def _play(s):
         if s is not None:
-            s.stop()  # 上一次还没放完时，play 会直接失败
+            s.stop()  # play fails if the previous one is still playing
             s.play()
 
     def start(self):
@@ -55,7 +57,7 @@ class Sounds:
 
 
 class _Target(NSObject):
-    """菜单项和定时器的回调对象。"""
+    """Target object for the menu item and timer callbacks."""
 
     def initWithQuit_(self, on_quit):
         self = objc.super(_Target, self).init()
@@ -67,15 +69,15 @@ class _Target(NSObject):
         self._on_quit()
 
     def tick_(self, _timer):
-        pass  # 让主线程定期回到 Python，信号（Ctrl+C、kill）才能及时处理
+        pass  # return to Python regularly so signals (Ctrl+C, kill) are handled promptly
 
 
 class MenuBar:
-    """菜单栏图标。必须在主线程创建和运行；set_state 可以在任何线程调用。"""
+    """Menu bar icon. Create and run it on the main thread; set_state may be called from any thread."""
 
     def __init__(self, hint: str, on_quit: Callable[[], None]):
         app = AppKit.NSApplication.sharedApplication()
-        app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)  # 不在 Dock 里显示
+        app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)  # no Dock icon
         self._target = _Target.alloc().initWithQuit_(on_quit)
         self._item = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(
             AppKit.NSSquareStatusItemLength)
@@ -86,7 +88,7 @@ class MenuBar:
         hint_item = menu.addItemWithTitle_action_keyEquivalent_(hint, None, "")
         hint_item.setEnabled_(False)
         menu.addItem_(AppKit.NSMenuItem.separatorItem())
-        quit_item = menu.addItemWithTitle_action_keyEquivalent_("退出 ccvoice", "quit:", "")
+        quit_item = menu.addItemWithTitle_action_keyEquivalent_(t("menu_quit"), "quit:", "")
         quit_item.setTarget_(self._target)
         self._item.setMenu_(menu)
 
@@ -95,16 +97,17 @@ class MenuBar:
         self._apply(IDLE)
 
     def _apply(self, state: str):
-        symbol, color, text = _LOOK[state]
+        symbol, color, key = _LOOK[state]
+        text = t(key)
         img = AppKit.NSImage.imageWithSystemSymbolName_accessibilityDescription_(
-            symbol, f"ccvoice：{text}")
+            symbol, f"ccvoice: {text}")
         if color:
-            # 菜单栏会把模板图标画成单色，忽略着色；所以有颜色的状态直接画成彩色图标
+            # the menu bar draws template images in one color and ignores tinting, so colored states use a non-template image
             conf = AppKit.NSImageSymbolConfiguration.configurationWithPaletteColors_([color()])
             img = img.imageWithSymbolConfiguration_(conf)
             img.setTemplate_(False)
         else:
-            img.setTemplate_(True)  # 空闲：跟随系统菜单栏的颜色（深色 / 浅色模式都清楚）
+            img.setTemplate_(True)  # idle: follows the menu bar color (clear in both dark and light mode)
         button = self._item.button()
         button.setImage_(img)
         button.setToolTip_(f"ccvoice：{text}")
@@ -118,20 +121,20 @@ class MenuBar:
         AppHelper.callAfter(self._apply, state)
 
     def run(self):
-        """进入主线程的事件循环，直到 stop()。"""
+        """Run the main-thread event loop until stop()."""
         AppKit.NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(
             0.2, self._target, "tick:", None, True)
         AppKit.NSApp.run()
 
     def stop(self):
-        # 不用 AppHelper.stopEventLoop：它在某些情况下会直接 terminate 整个进程，收尾代码就不执行了
+        # Not AppHelper.stopEventLoop: it can terminate the whole process, skipping our cleanup
         AppHelper.callAfter(self._stop)
 
     @staticmethod
     def _stop():
         app = AppKit.NSApp
         app.stop_(None)
-        # stop_ 要等下一个事件才生效，补一个空事件把 run() 叫醒
+        # stop_ takes effect on the next event, so post an empty one to wake run()
         ev = AppKit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
             AppKit.NSEventTypeApplicationDefined, (0, 0), 0, 0, 0, None, 0, 0, 0)
         app.postEvent_atStart_(ev, True)

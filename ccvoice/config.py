@@ -1,11 +1,13 @@
-"""读取 config.toml，缺的项用默认值补上。"""
+"""Load the settings (config.toml + config.local.toml) and fill in defaults for anything missing."""
 from __future__ import annotations
 
-import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config.toml"
+from . import configfile, languages, messages
+from .messages import t
+from .languages import Language
+
 STT_ENGINES = ("auto", "mlx", "faster-whisper")
 
 
@@ -14,8 +16,9 @@ class Config:
     hotkey: str = "alt_r"
     mode: str = "hold"  # hold | toggle
     engine: str = "auto"  # auto | mlx | faster-whisper
-    model: str = ""       # 空：用所选引擎的默认模型
-    language: str = "zh"
+    model: str = ""       # empty: the engine's default model
+    language: str = "en"  # see languages.py
+    lang: Language = field(default_factory=lambda: languages.get("en"))
     initial_prompt: str | None = None
     add_period: bool = True
     min_seconds: float = 0.3
@@ -26,35 +29,35 @@ class Config:
     auto_enter: bool = False
     restore_clipboard: bool = True
     tts_enabled: bool = True
-    tts_voice: str = "zh-CN-XiaoyiNeural"
-    tts_rate: str = "+10%"
-    tts_pitch: str = "+20Hz"
-    tts_max_chars: int = 200
-    start_sound: str = "Tink"   # 开始录音的提示音（/System/Library/Sounds 里的名字），空字符串不放
-    stop_sound: str = "Pop"     # 结束录音的提示音
+    tts_voice: str = ""   # these four: empty means the language's default
+    tts_rate: str = ""
+    tts_pitch: str = ""
+    tts_max_chars: int = -1
+    start_sound: str = "Tink"   # sound at the start of recording (name from /System/Library/Sounds); "" for none
+    stop_sound: str = "Pop"     # sound at the end of recording
     sound_volume: float = 0.3
-    menubar: bool = True        # 菜单栏图标
+    menubar: bool = True        # menu bar icon
 
 
 def load(path: Path | None = None) -> Config:
-    path = path or DEFAULT_PATH
-    raw = tomllib.loads(path.read_text("utf-8")) if path.exists() else {}
+    raw = configfile.read(path)  # config.toml + config.local.toml, or just --config
     hk, stt = raw.get("hotkey", {}), raw.get("stt", {})
     audio, flt = raw.get("audio", {}), raw.get("filter", {})
     out, tts = raw.get("output", {}), raw.get("tts", {})
     fb = raw.get("feedback", {})
     d = Config()
+    messages.set_language(str(raw.get("language") or stt.get("language") or d.language))
     cfg = Config(
         hotkey=hk.get("key", d.hotkey),
         mode=hk.get("mode", d.mode),
         engine=stt.get("engine", d.engine),
         model=stt.get("model", d.model),
-        language=stt.get("language", d.language),
+        language=str(raw.get("language") or stt.get("language") or d.language),
         initial_prompt=stt.get("initial_prompt") or None,
         add_period=bool(stt.get("add_period", d.add_period)),
         min_seconds=float(audio.get("min_seconds", d.min_seconds)),
         silence_rms=float(audio.get("silence_rms", d.silence_rms)),
-        hallucination_phrases=list(flt.get("hallucination_phrases", [])),
+        hallucination_phrases=list(flt.get("hallucination_phrases", [])),  # in addition to the language's own list
         corrections=dict(raw.get("corrections", {})),
         output=out.get("mode", d.output),
         auto_enter=bool(out.get("auto_enter", d.auto_enter)),
@@ -63,16 +66,25 @@ def load(path: Path | None = None) -> Config:
         tts_voice=tts.get("voice", d.tts_voice),
         tts_rate=tts.get("rate", d.tts_rate),
         tts_pitch=tts.get("pitch", d.tts_pitch),
-        tts_max_chars=int(tts.get("max_chars", d.tts_max_chars)),
+        tts_max_chars=int(tts.get("max_chars", d.tts_max_chars)),  # 0 means no limit
         start_sound=str(fb.get("start_sound", d.start_sound)),
         stop_sound=str(fb.get("stop_sound", d.stop_sound)),
         sound_volume=float(fb.get("sound_volume", d.sound_volume)),
         menubar=bool(fb.get("menubar", d.menubar)),
     )
     if cfg.mode not in ("hold", "toggle"):
-        raise ValueError(f"hotkey.mode 只能是 hold 或 toggle，现在是 {cfg.mode!r}")
+        raise ValueError(t("bad_mode", v=cfg.mode))
     if cfg.engine not in STT_ENGINES:
-        raise ValueError(f"stt.engine 只能是 {' / '.join(STT_ENGINES)}，现在是 {cfg.engine!r}")
+        raise ValueError(t("bad_engine", opts=" / ".join(STT_ENGINES), v=cfg.engine))
     if cfg.output not in ("paste", "print"):
-        raise ValueError(f"output.mode 只能是 paste 或 print，现在是 {cfg.output!r}")
+        raise ValueError(t("bad_output", v=cfg.output))
+    # unset items take the language's defaults
+    lang = cfg.lang = languages.get(cfg.language)
+    cfg.initial_prompt = cfg.initial_prompt or lang.initial_prompt
+    cfg.tts_voice = cfg.tts_voice or lang.voice
+    cfg.tts_rate = cfg.tts_rate or lang.rate
+    cfg.tts_pitch = cfg.tts_pitch or lang.pitch
+    if cfg.tts_max_chars < 0:
+        cfg.tts_max_chars = lang.max_chars
+    cfg.hallucination_phrases = [*lang.hallucinations, *cfg.hallucination_phrases]
     return cfg

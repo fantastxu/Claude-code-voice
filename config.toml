@@ -1,73 +1,90 @@
-# ccvoice 配置。改完重新启动程序生效。
+# ccvoice settings. After editing, run /speak on in Claude Code: the background process restarts with the new settings.
+#
+# Tip: put your own changes in config.local.toml (same format, next to this file) instead of editing this file.
+# It's ignored by git, so `git pull` never conflicts with it; only the keys you write there override these.
+# Example config.local.toml:
+#   language = "ja"
+#   [hotkey]
+#   key = "f15"
+
+# Main language: zh (Chinese), ja (Japanese), es (Spanish), en (English).
+# Every language except en expects English tech terms mixed in. Each language has its own default
+# recognition prompt, voice, rate, pitch, reading length and hallucination filters (see ccvoice/languages.py);
+# the matching settings below use those defaults when left empty.
+language = "en"
 
 [hotkey]
-# 触发键。写法：
-#   单个特殊键：alt_r（右 Option）、cmd_r、ctrl_r、shift_r、f13 ~ f20、space ……
-#   组合键：用 + 连接，例如 "ctrl+alt+space"、"cmd_r+f16"
-#   普通字母键：直接写字母，例如 "ctrl+alt+v"
-#   不确定按键叫什么：运行 `uv run python -m ccvoice --detect-key`，按一下就会打印出名字
+# Trigger key:
+#   A single special key: alt_r (right Option), cmd_r, ctrl_r, shift_r, f13 ~ f20, space, ...
+#   A combination joined with +, e.g. "ctrl+alt+space", "cmd_r+f16"
+#   Letter keys as plain letters, e.g. "ctrl+alt+v"
+#   Not sure what a key is called? Run `uv run python -m ccvoice --detect-key` and press it.
 key = "alt_r"
 
-# hold：按住说话，松开结束
-# toggle：按一下开始，再按一下结束
+# hold: hold to talk, release to stop
+# toggle: press once to start, press again to stop
 mode = "hold"
 
 [output]
-# paste：粘贴到当前焦点窗口（比如 Claude Code 所在的终端），同时在本窗口打印
-# print：只在本窗口打印
+# paste: paste into the focused window (e.g. the terminal running Claude Code) and print it here
+# print: only print it here
 mode = "paste"
-# 粘贴后自动按回车发送。默认关：留给你看一眼再自己按回车
+# Press Enter after pasting. Off by default so you can check the text before sending it.
 auto_enter = false
-# 粘贴完把剪贴板恢复成原来的内容
+# Restore the previous clipboard contents after pasting
 restore_clipboard = true
 
 [feedback]
-# 开始 / 结束录音时的提示音：/System/Library/Sounds 里的名字（Tink、Pop、Morse、Bottle、Purr……），留空 "" 就不放
+# Sounds at the start / end of recording: names from /System/Library/Sounds (Tink, Pop, Morse, Bottle, Purr, ...).
+# Use "" for no sound.
 start_sound = "Tink"
 stop_sound = "Pop"
 sound_volume = 0.3
-# 菜单栏图标：空闲是普通颜色，录音中变红，识别中变橙
+# Menu bar icon: normal color when idle, red while recording, orange while transcribing
 menubar = true
 
 [stt]
-# 转写引擎：
-#   auto：苹果芯片的 Mac 用 mlx，其它机器（Intel Mac、Windows、Linux）用 faster-whisper
-#   mlx：mlx-whisper，只能在苹果芯片的 Mac 上用，最快
-#   faster-whisper：哪里都能用；先运行一次 `uv sync --extra faster` 安装
+# Transcription engine:
+#   auto: mlx on Apple Silicon Macs, faster-whisper everywhere else
+#   mlx: mlx-whisper, Apple Silicon only, fastest
+#   faster-whisper: runs anywhere; install it first with `uv sync --extra faster`
 engine = "auto"
-# 模型。留空就用所选引擎的默认模型：
+# Model. Leave empty for the engine's default:
 #   mlx → mlx-community/whisper-large-v3-turbo
-#   faster-whisper → large-v3-turbo（只用 CPU 时嫌慢可以改成 small 或 base）
+#   faster-whisper → large-v3-turbo (try small or base if it's too slow on CPU)
 model = ""
-language = "zh"
-# 提示词：告诉模型会中英混说；常用的项目名、命令名也可以写进来，帮助识别
-initial_prompt = "以下是普通话的技术对话，可能夹杂 English 单词，比如 commit、deploy、function。"
-# 中文句子结尾是逗号或没有标点时，自动改成/补上句号
+# Prompt that tells the model to expect English terms. Leave empty for the language's default.
+# To improve accuracy, write a full sentence that includes project and command names you often say;
+# it replaces the default prompt.
+initial_prompt = ""
+# Replace a trailing comma with a period, or add one if the sentence has no ending punctuation
 add_period = true
 
 [tts]
-# 朗读 Claude Code 的回复（需要先运行一次 `uv run python -m ccvoice --install-hooks`）
+# Read Claude Code's replies aloud (run `uv run python -m ccvoice --install-hooks` once first)
 enabled = true
-# 音色。列出所有中文音色：uv run edge-tts --list-voices | grep zh-CN
-voice = "zh-CN-XiaoyiNeural"
-rate = "+10%"
-pitch = "+20Hz"
-# 回复太长时只读前面这么多字（按段落截断），后面提示“请看屏幕”。0 表示不限
-max_chars = 200
+# Voice, rate and pitch. Leave empty for the language's defaults (Chinese: zh-CN-XiaoyiNeural, +10%, +20Hz).
+# List the voices for a language: uv run edge-tts --list-voices | grep ja-JP   (zh-CN, es-, en-US, ...)
+voice = ""
+rate = ""
+pitch = ""
+# Read at most this many characters (cut at a paragraph); the rest is left for the screen. 0 means no limit.
+# If not set, the language's default is used (Chinese 200, Japanese 250, Spanish and English 500).
+# max_chars = 200
 
 [audio]
-# 录音短于这个秒数就丢弃
+# Discard recordings shorter than this many seconds
 min_seconds = 0.3
-# 音量门限：录音里最响的 30ms 的 RMS 低于这个值就当作静音丢弃
-# 每次识别都会打印实测音量，可以据此调整
+# Silence threshold: if the loudest 30 ms of a recording has an RMS below this, it is discarded as silence.
+# Every transcription prints the measured loudness to help you tune it.
 silence_rms = 0.01
 
 [filter]
-# Whisper 在静音或噪声上常编出的话；识别结果包含这些词就整条丢弃
-hallucination_phrases = [
-  "请不吝点赞", "点赞订阅", "谢谢观看", "感谢观看", "字幕由", "明镜与点点",
-]
+# Phrases Whisper tends to invent on silence or noise; a result containing any of them is discarded.
+# Each language already has its own list (ccvoice/languages.py); add extra phrases here.
+hallucination_phrases = []
 
 [corrections]
-# 识别后的纠错表："错写" = "正写"
+# Correction table applied after transcription: "wrong" = "right"
 # "克劳德" = "Claude"
+# Japanese, to turn katakana back into English: "コミット" = "commit"

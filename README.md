@@ -2,21 +2,22 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Talk to Claude Code in Chinese: hold a hotkey to dictate (transcribed locally), and hear Claude's replies read aloud.**
+**Talk to Claude Code by voice: hold a hotkey to dictate (transcribed locally), and hear Claude's replies read aloud. Works in Chinese, Japanese, Spanish and English, with English tech terms mixed in.**
 
 ## What it does
 
 ccvoice is a small macOS voice tool that adds speaking and listening to [Claude Code](https://claude.com/claude-code):
 
-- **Speak (voice input)**: Hold a hotkey (right Option by default) anywhere and talk. When you release it, a Whisper model transcribes your speech on your Mac and pastes the text into the focused window. It isn't limited to Claude Code: it works in terminals, browsers and chat apps too. Think of it as a local Chinese dictation tool.
-- **Listen (spoken replies)**: Type `/speak on` in a Claude Code session. After every reply, ccvoice turns the answer into listenable text and reads it aloud in a natural Chinese voice. It stops the moment you start talking or send a new message.
+- **Speak (voice input)**: Hold a hotkey (right Option by default) anywhere and talk. When you release it, a Whisper model transcribes your speech on your Mac and pastes the text into the focused window. It isn't limited to Claude Code: it works in terminals, browsers and chat apps too. Think of it as a local dictation tool.
+- **Listen (spoken replies)**: Type `/speak on` in a Claude Code session. After every reply, ccvoice turns the answer into listenable text and reads it aloud in a natural voice for your language. It stops the moment you start talking or send a new message.
 
-It's for people who would rather talk than type, want to hear Claude's answer while looking at code, or simply speak Chinese faster than they type it.
+It's for people who would rather talk than type, want to hear Claude's answer while looking at code, or simply speak faster than they type.
 
 ## Features
 
-- **Built for Chinese speakers**: Recognition is fixed to Chinese, with a prompt telling the model to expect English tech terms (commit, deploy, function…). After transcription, ccvoice applies a correction table, drops phrases Whisper tends to invent on silence and noise (such as "请不吝点赞" and "谢谢观看"), converts punctuation next to Chinese text to full-width, and adds a final period.
-- **Natural mixed Chinese–English speech**: Replies are read with Microsoft's neural Chinese voices through edge-tts, which pronounce English words inside Chinese sentences clearly. We compared it with the local Kokoro model, and edge-tts was clearly better at mixed speech.
+- **Your language, with English mixed in**: Choose Chinese (`zh`), Japanese (`ja`), Spanish (`es`) or English (`en`). Recognition is fixed to that language, with a prompt telling the model to expect English tech terms (commit, deploy, function…), the way developers actually talk. Chinese is the most tested; the other languages have so far only been tried with synthesized speech.
+- **Cleaned-up transcripts**: After transcription, ccvoice applies a correction table, drops phrases Whisper tends to invent on silence and noise (such as "Thanks for watching"), fixes punctuation (full-width next to Chinese and Japanese text), and adds a final period.
+- **Natural mixed-language speech**: Replies are read with Microsoft's neural voices through edge-tts. The Chinese voices pronounce English words inside Chinese sentences clearly. We compared it with the local Kokoro model, and edge-tts was clearly better at mixed speech.
 - **Fully local transcription**: On Apple Silicon it uses mlx-whisper and takes about 0.6 s per sentence. Your audio never leaves your Mac, and no API key is needed.
 - **Speech-friendly cleanup**: Code blocks, tables, links and Markdown symbols are skipped. File paths are read as just the file name (`ccvoice/stt.py:20` becomes "stt.py"). Long replies are cut off with a note to read the rest on screen.
 - **Streaming playback you can interrupt**: Text is split into sentences. The first one plays as soon as it's synthesized while the rest are generated in the background. Pressing the hotkey or sending a new message stops playback at once.
@@ -43,7 +44,7 @@ There are three ways to install. Whichever you pick, you still need to grant the
 Paste this into Claude Code:
 
 ```
-Clone https://github.com/fantastxu/Claude-code-voice into a folder of my choice and run its install.sh. Then tell me which macOS permissions I still need to grant by hand.
+Clone https://github.com/fantastxu/Claude-code-voice into a folder of my choice and run its install.sh. Set its language to the one I'm writing in (create config.local.toml with language = "zh", "ja", "es" or "en"). Then tell me which macOS permissions I still need to grant by hand.
 ```
 
 ### Option 2: install script
@@ -91,13 +92,17 @@ After changing permissions, **quit the terminal completely with Cmd+Q** and reop
 
 ## Quick start
 
-1. Restart Claude Code and type in a session:
+1. Pick your language. The default is English; for another language, create `config.local.toml` in the project folder:
+   ```toml
+   language = "ja"   # zh, ja, es or en
+   ```
+2. Restart Claude Code and type in a session:
    ```
    /speak on
    ```
    The first time, this starts ccvoice in the background and downloads and warms up the model, which can take a while.
-2. Focus Claude Code's input box, **hold right Option, speak, and release**. The transcribed text is pasted in. Check it and press Enter to send.
-3. When Claude finishes replying, you'll hear it. To interrupt, just hold the hotkey and start your next sentence.
+3. Focus Claude Code's input box, **hold right Option, speak, and release**. The transcribed text is pasted in. Check it and press Enter to send.
+4. When Claude finishes replying, you'll hear it. To interrupt, just hold the hotkey and start your next sentence.
 
 ## Commands in Claude Code
 
@@ -113,10 +118,19 @@ The setting is tracked per session. It's removed when a session exits normally, 
 
 ## Configuration
 
-All settings live in [`config.toml`](config.toml) at the project root, and each one is commented in the file. After editing, run `/speak on` in Claude Code and the background process restarts with the new settings.
+The defaults live in [`config.toml`](config.toml) at the project root, and each setting is commented there. Put your own changes in `config.local.toml` next to it, using the same format: it's ignored by git, so updating with `git pull` never conflicts with your settings, and only the keys you write there override the defaults. After editing, run `/speak on` in Claude Code and the background process restarts with the new settings.
+
+```toml
+# config.local.toml
+language = "ja"
+
+[hotkey]
+key = "f15"
+```
 
 | Setting | Description |
 |---|---|
+| `language` | Main language: `zh` (Chinese), `ja` (Japanese), `es` (Spanish), `en` (English). Every language except `en` expects English tech terms mixed in. Each one comes with its own default prompt, voice and filters (see `ccvoice/languages.py`); the language-specific settings below fall back to these defaults when left empty. Program messages (terminal output, menu bar, `/speak` replies) also use this language |
 | `hotkey.key` | Trigger key, e.g. `alt_r` (right Option), `f15`, `ctrl+alt+space`. Run `uv run python -m ccvoice --detect-key` and press a key to see its name |
 | `hotkey.mode` | `hold`: hold to talk, release to stop. `toggle`: press once to start, again to stop |
 | `output.mode` | `paste`: paste into the focused window. `print`: only print in the terminal |
@@ -130,7 +144,7 @@ All settings live in [`config.toml`](config.toml) at the project root, and each 
 | `audio.silence_rms` | Silence threshold. Every transcription prints the measured loudness to help you tune it |
 | `filter.hallucination_phrases` | Results containing any of these phrases are discarded |
 | `corrections` | Correction table: `"wrong" = "right"` |
-| `tts.voice` / `rate` / `pitch` | Voice, speed and pitch. List the Chinese voices with `uv run edge-tts --list-voices \| grep zh-CN` |
+| `tts.voice` / `rate` / `pitch` | Voice, speed and pitch. Leave empty for the language's default. List the voices for a language with `uv run edge-tts --list-voices \| grep ja-JP` (or `zh-CN`, `es-`, `en-US`) |
 | `tts.max_chars` | Maximum characters to read; the rest is left for the screen. 0 means no limit |
 
 ## Other commands

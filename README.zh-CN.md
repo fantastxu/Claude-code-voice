@@ -2,21 +2,22 @@
 
 [English](README.md) | 简体中文
 
-**用中文和 Claude Code 语音对话：按住快捷键说话，本地转写；Claude 回复完自动朗读。**
+**用语音和 Claude Code 对话：按住快捷键说话，本地转写；Claude 回复完自动朗读。支持中文、日文、西班牙文和英文，都能夹着英文术语说。**
 
 ## 它能做什么
 
 ccvoice 是一个运行在 macOS 上的语音小工具，给 [Claude Code](https://claude.com/claude-code) 加上“说”和“听”：
 
-- **说（语音输入）**：在任何地方按住快捷键（默认右 Option）说话，松开后在本机用 Whisper 模型转写成文字，自动粘贴到当前焦点窗口。它不只给 Claude Code 用：终端、浏览器、聊天软件里都能用，相当于一个本地的中文语音输入法。
-- **听（朗读回复）**：在 Claude Code 会话里输入 `/speak on`，之后 Claude 每次回复完，ccvoice 会把回复整理成适合听的文字，用自然的中文语音读出来。你一开口说话或者发出新消息，朗读马上停止。
+- **说（语音输入）**：在任何地方按住快捷键（默认右 Option）说话，松开后在本机用 Whisper 模型转写成文字，自动粘贴到当前焦点窗口。它不只给 Claude Code 用：终端、浏览器、聊天软件里都能用，相当于一个本地的语音输入法。
+- **听（朗读回复）**：在 Claude Code 会话里输入 `/speak on`，之后 Claude 每次回复完，ccvoice 会把回复整理成适合听的文字，用所选语言的自然语音读出来。你一开口说话或者发出新消息，朗读马上停止。
 
-适合想少打字、边看代码边听 Claude 回复，或者说中文比打中文更快的人。
+适合想少打字、边看代码边听 Claude 回复，或者说话比打字更快的人。
 
 ## 特色
 
-- **为中文用户做的**：固定中文识别，再加一段提示词，告诉模型会夹英文术语（commit、deploy、function……）。识别后还会做几步处理：按纠错表改掉常见错写，过滤 Whisper 在静音和噪声上常编出来的话（比如“请不吝点赞”“谢谢观看”），中文旁边的标点改成全角，句尾自动补句号。
-- **中英混读自然**：朗读用微软 edge-tts 的中文神经网络音色，夹在中文里的英文单词也读得清楚。我们拿它和本地的 Kokoro 模型做过对比，中英混读上 edge-tts 明显更好。
+- **母语夹英文，照常说**：可以选中文（`zh`）、日文（`ja`）、西班牙文（`es`）或英文（`en`）。识别固定成所选语言，再加一段提示词，告诉模型会夹英文术语（commit、deploy、function……），跟开发者平时说话的方式一样。中文测得最充分，其他语言目前只用合成语音测过。
+- **识别结果会整理干净**：按纠错表改掉常见错写，过滤 Whisper 在静音和噪声上常编出来的话（比如“请不吝点赞”“谢谢观看”），中文和日文旁边的标点改成全角，句尾自动补句号。
+- **混读自然**：朗读用微软 edge-tts 的神经网络音色，中文音色读夹在中文里的英文单词也很清楚。我们拿它和本地的 Kokoro 模型做过对比，中英混读上 edge-tts 明显更好。
 - **转写完全在本地**：苹果芯片上用 mlx-whisper，一句话大约 0.6 秒。录音不会离开你的电脑，也不需要任何 API key。
 - **朗读前先整理内容**：不读代码块、表格、链接和 Markdown 符号，路径只读文件名（`ccvoice/stt.py:20` 只读“stt.py”），太长就只读开头，然后提示“后面的内容请看屏幕”。
 - **边合成边播放，随时打断**：按句子切开，第一句合成好就开始播，后面的边播边合成。按快捷键说话或者发出新消息，朗读立刻停。
@@ -43,7 +44,7 @@ ccvoice 是一个运行在 macOS 上的语音小工具，给 [Claude Code](https
 把下面这段话贴进 Claude Code：
 
 ```
-把 https://github.com/fantastxu/Claude-code-voice 克隆到我指定的目录，然后运行里面的 install.sh。装完告诉我还要手动授予哪些 macOS 权限。
+把 https://github.com/fantastxu/Claude-code-voice 克隆到我指定的目录，然后运行里面的 install.sh。再在项目目录新建 config.local.toml，写上 language = "zh"。装完告诉我还要手动授予哪些 macOS 权限。
 ```
 
 ### 方式二：安装脚本
@@ -91,13 +92,17 @@ uv run python -m ccvoice --install-hooks
 
 ## 快速开始
 
-1. 重新打开 Claude Code，在会话里输入：
+1. 选择语言。默认是英文；要用中文，在项目目录里新建 `config.local.toml`，写上：
+   ```toml
+   language = "zh"   # 可选 zh、ja、es、en
+   ```
+2. 重新打开 Claude Code，在会话里输入：
    ```
    /speak on
    ```
    第一次会在后台启动 ccvoice，并下载和预热模型，可能要等一会儿。
-2. 把焦点放在 Claude Code 的输入框，**按住右 Option 说话，说完松开**。识别出的文字会粘贴进输入框。确认无误后按回车发送。
-3. Claude 回复完，你会听到朗读。想打断的话，按住快捷键直接开始说下一句就行。
+3. 把焦点放在 Claude Code 的输入框，**按住右 Option 说话，说完松开**。识别出的文字会粘贴进输入框。确认无误后按回车发送。
+4. Claude 回复完，你会听到朗读。想打断的话，按住快捷键直接开始说下一句就行。
 
 ## Claude Code 里的命令
 
@@ -113,10 +118,19 @@ uv run python -m ccvoice --install-hooks
 
 ## 设置
 
-所有设置都在项目根目录的 [`config.toml`](config.toml) 里，文件里每一项都有注释。改完后在 Claude Code 里执行一次 `/speak on`，后台程序会自动重启，让新设置生效。
+默认设置在项目根目录的 [`config.toml`](config.toml) 里，每一项都有注释。你自己的修改请写在同一目录的 `config.local.toml` 里，格式一样：这个文件不进 git，用 `git pull` 更新时不会和你的设置冲突，而且只有你写进去的项才会覆盖默认值。改完后在 Claude Code 里执行一次 `/speak on`，后台程序会自动重启，让新设置生效。
+
+```toml
+# config.local.toml
+language = "zh"
+
+[hotkey]
+key = "f15"
+```
 
 | 设置 | 说明 |
 |---|---|
+| `language` | 主语言：`zh`（中文）、`ja`（日文）、`es`（西班牙文）、`en`（英文）。除 `en` 外都按“母语夹英文术语”来处理。每种语言自带默认的提示词、音色和过滤词（见 `ccvoice/languages.py`），下面跟语言有关的设置留空时就用这些默认值。程序提示（终端输出、菜单栏、`/speak` 的回复）也跟着用这种语言 |
 | `hotkey.key` | 触发键，例如 `alt_r`（右 Option）、`f15`、`ctrl+alt+space`。不知道某个键怎么写，可以运行 `uv run python -m ccvoice --detect-key`，按一下就会显示 |
 | `hotkey.mode` | `hold`：按住说话，松开结束；`toggle`：按一下开始，再按一下结束 |
 | `output.mode` | `paste`：粘贴到当前焦点窗口；`print`：只打印在终端里 |
@@ -130,7 +144,7 @@ uv run python -m ccvoice --install-hooks
 | `audio.silence_rms` | 静音门限。每次识别都会打印实测音量，可以据此调整 |
 | `filter.hallucination_phrases` | 识别结果里出现这些词就整条丢弃 |
 | `corrections` | 纠错表，格式是 `"错写" = "正写"` |
-| `tts.voice` / `rate` / `pitch` | 朗读的音色、语速、音调。列出所有中文音色：`uv run edge-tts --list-voices \| grep zh-CN` |
+| `tts.voice` / `rate` / `pitch` | 朗读的音色、语速、音调。留空就用所选语言的默认值。列出某种语言的音色：`uv run edge-tts --list-voices \| grep zh-CN`（日文 `ja-JP`，西班牙文 `es-`，英文 `en-US`） |
 | `tts.max_chars` | 最多读多少字，超出的部分提示“请看屏幕”。填 0 表示不限 |
 
 ## 其它用法

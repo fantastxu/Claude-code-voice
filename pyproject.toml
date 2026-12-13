@@ -1,7 +1,7 @@
 [project]
 name = "ccvoice"
 version = "0.1.0"
-description = "Talk to Claude Code in Chinese: local Whisper dictation and spoken replies (macOS)"
+description = "Talk to Claude Code by voice: local Whisper dictation and spoken replies, in your language mixed with English (macOS)"
 license = "MIT"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,5 +15,5 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# 非苹果芯片的机器用的转写引擎：uv sync --extra faster
+# Transcription engine for machines without Apple Silicon: uv sync --extra faster
 faster = ["faster-whisper>=1.1.0"]

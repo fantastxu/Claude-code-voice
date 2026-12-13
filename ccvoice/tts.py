@@ -1,7 +1,8 @@
-"""流式朗读：按句子切分 → edge-tts 合成 MP3 → ffmpeg 解码成 PCM → sounddevice 播放。
+"""Streaming speech: split into sentences → edge-tts synthesizes MP3 → ffmpeg decodes to PCM → sounddevice plays it.
 
-合成和播放分在两个线程，第一句一合成好就开始播放，后面的句子边播边合成。
-stop() 会立刻停止播放并丢掉还没读的内容。
+Synthesis and playback run in separate threads: playback starts as soon as the first sentence is ready,
+and later sentences are synthesized while earlier ones play.
+stop() halts playback immediately and drops anything not yet read.
 """
 from __future__ import annotations
 
@@ -16,9 +17,11 @@ import edge_tts
 import numpy as np
 import sounddevice as sd
 
+from .messages import t
+
 SR = 24000
-_PIECE = SR // 20  # 每次写 50ms，打断时最多再响这么久（加上声卡缓冲）
-_SPLIT = re.compile(r"(?<=[。！？!?；;\n])")
+_PIECE = SR // 20  # write 50 ms at a time; an interruption plays at most this much more (plus the device buffer)
+_SPLIT = re.compile(r"(?<=[。！？!?；;\n])|(?<=\.)(?=\s)")  # in English/Spanish a period ends a sentence only when followed by a space
 
 
 def split_sentences(text: str) -> list[str]:
@@ -29,7 +32,7 @@ class Speaker:
     def __init__(self, voice: str, rate: str, pitch: str, log=print):
         self.voice, self.rate, self.pitch = voice, rate, pitch
         self.log = log
-        self._gen = 0                    # 每次 stop() 加一，旧任务看到编号变了就作废
+        self._gen = 0                    # bumped by each stop(); older work sees the change and is dropped
         self._texts: queue.Queue[tuple[int, str]] = queue.Queue()
         self._pcm: queue.Queue[tuple[int, np.ndarray]] = queue.Queue()
         self._synth_busy = False
@@ -38,7 +41,7 @@ class Speaker:
         threading.Thread(target=self._play_loop, daemon=True).start()
 
     def say(self, text: str):
-        """打断正在读的内容，改读这段。"""
+        """Interrupt whatever is being read and read this instead."""
         gen = self.stop()
         for s in split_sentences(text):
             self._texts.put((gen, s))
@@ -54,11 +57,11 @@ class Speaker:
         return self._gen
 
     def busy(self) -> bool:
-        """还有没读完的内容（包括声卡里还没放完的）。"""
+        """Whether anything is left to read (including audio still in the device buffer)."""
         return self._synth_busy or not self._texts.empty() or not self._pcm.empty() \
             or self._playing
 
-    # ---- 合成 ----
+    # ---- synthesis ----
     def _synth_loop(self):
         while True:
             gen, text = self._texts.get()
@@ -67,8 +70,8 @@ class Speaker:
             self._synth_busy = True
             try:
                 self._synth(text, gen)
-            except Exception as e:  # 网络抖动等：跳过这一句，不影响后面
-                self.log(f"  （朗读失败，跳过一句：{e}）")
+            except Exception as e:  # network hiccups etc.: skip this sentence, keep going
+                self.log(t("tts_sentence_failed", e=e))
             finally:
                 self._synth_busy = False
 
@@ -111,7 +114,7 @@ class Speaker:
             reader.join()
             ff.wait()
 
-    # ---- 播放 ----
+    # ---- playback ----
     def _play_loop(self):
         stream: sd.OutputStream | None = None
         stream_gen = -1
@@ -119,7 +122,7 @@ class Speaker:
 
         def close(drain: bool):
             nonlocal stream
-            (stream.stop if drain else stream.abort)()  # stop 放完缓冲，abort 立刻停
+            (stream.stop if drain else stream.abort)()  # stop drains the buffer, abort stops at once
             stream.close()
             stream = None
             self._playing = False
@@ -130,9 +133,9 @@ class Speaker:
             except queue.Empty:
                 gen, pcm = None, None
             if stream is not None and stream_gen != self._gen:
-                close(drain=False)  # 被打断
+                close(drain=False)  # interrupted
             if pcm is None:
-                # 句子之间可能在等网络，空闲超过 1 秒且没有待合成的内容才关掉声卡
+                # we may be waiting on the network between sentences; close the device only after 1 s idle with nothing pending
                 if stream is not None and not self._synth_busy and self._texts.empty():
                     if idle_since == 0.0:
                         idle_since = time.monotonic()
@@ -149,5 +152,5 @@ class Speaker:
                 self._playing = True
             for i in range(0, len(pcm), _PIECE):
                 if gen != self._gen:
-                    break  # 下一圈循环开头会关掉声卡
+                    break  # the device is closed at the top of the next loop
                 stream.write(pcm[i:i + _PIECE])

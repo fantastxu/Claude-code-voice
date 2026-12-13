@@ -1,4 +1,4 @@
-"""全局快捷键：支持单键（alt_r、f15）和组合键（ctrl+alt+space），hold / toggle 两种模式。"""
+"""Global hotkey: single keys (alt_r, f15) or combinations (ctrl+alt+space), in hold or toggle mode."""
 from __future__ import annotations
 
 import threading
@@ -6,11 +6,13 @@ from typing import Callable
 
 from pynput import keyboard
 
+from .messages import t
+
 KEY_NAMES = {k.name for k in keyboard.Key}
 
 
 def key_id(key) -> str | None:
-    """把 pynput 的按键对象转成配置里用的名字。"""
+    """Convert a pynput key object to the name used in the config."""
     if isinstance(key, keyboard.Key):
         return key.name
     if isinstance(key, keyboard.KeyCode):
@@ -24,20 +26,17 @@ def key_id(key) -> str | None:
 def parse(spec: str) -> frozenset[str]:
     parts = [p.strip().lower() for p in spec.split("+") if p.strip()]
     if not parts:
-        raise ValueError("hotkey.key 不能为空")
+        raise ValueError(t("hotkey_empty"))
     for p in parts:
         if p in KEY_NAMES or len(p) == 1 or p.startswith("vk:"):
             continue
-        raise ValueError(
-            f"不认识的按键 {p!r}。可用的特殊键：{', '.join(sorted(KEY_NAMES))}；"
-            "也可以运行 --detect-key 查看按键名字"
-        )
+        raise ValueError(t("hotkey_unknown", key=p, keys=", ".join(sorted(KEY_NAMES))))
     return frozenset(parts)
 
 
 class HotkeyListener:
-    """监听全局按键。hold：组合键全部按下时 on_start，任一松开时 on_stop；
-    toggle：每次组合键全部按下时交替调用 on_start / on_stop。按住时的自动重复会被忽略。"""
+    """Listen for global keys. hold: on_start when the whole combination is down, on_stop when any key is released;
+    toggle: alternate on_start / on_stop each time the combination is pressed. Auto-repeat is ignored."""
 
     def __init__(self, spec: str, mode: str,
                  on_start: Callable[[], None], on_stop: Callable[[], None]):
@@ -54,7 +53,7 @@ class HotkeyListener:
         kid = key_id(key)
         with self._lock:
             if kid is None or kid in self.pressed:
-                return  # 自动重复
+                return  # auto-repeat
             self.pressed.add(kid)
         if not self.combo_down and self.combo <= self.pressed:
             self.combo_down = True
@@ -76,7 +75,7 @@ class HotkeyListener:
                 self.on_stop()
 
     def held(self) -> set[str]:
-        """当前按住的键（线程安全的拷贝）。"""
+        """Keys currently held (a thread-safe copy)."""
         with self._lock:
             return set(self.pressed)
 
@@ -90,21 +89,13 @@ class HotkeyListener:
 
 
 def detect_keys():
-    """打印每次按下的按键名字，Ctrl+C 退出。"""
-    print("按任意键查看它在配置里的写法（Ctrl+C 退出）：")
+    """Print the name of each key pressed; Ctrl+C to quit."""
+    print(t("detect_prompt"))
 
     def on_press(key):
         print(f"  {key_id(key)!s:12}  ({key!r})", flush=True)
 
     with keyboard.Listener(on_press=on_press) as l:
         if not getattr(l, "IS_TRUSTED", True):
-            print(PERMISSION_HINT)
+            print(t("perm_hint"))
         l.join()
-
-
-PERMISSION_HINT = (
-    "⚠️  没有收到监听按键的权限。请到 系统设置 → 隐私与安全性 → 辅助功能"
-    "（新版 macOS 叫 Device Control and Data Access）**和** 输入监控（Input Monitoring），"
-    "两个列表里都要打开你正在用的终端 App（只开输入监控不够，检查的是辅助功能），"
-    "然后完全退出终端（Cmd+Q）再重新打开。"
-)

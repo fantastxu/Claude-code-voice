@@ -1,14 +1,14 @@
-"""Claude Code 的 hook 脚本，也是 /speak、/speak-quit 命令背后的开关。只用标准库，由 Claude Code 直接执行。
+"""Claude Code hook script, and the switch behind the /speak and /speak-quit commands. Standard library only; Claude Code runs it directly.
 
-作为 hook（stdin 是 hook 的 JSON）：
-  Stop 只在本会话用 /speak on 打开过朗读时，才转给后台的 ccvoice；
-  UserPromptSubmit 总是转发（让 ccvoice 停止朗读）。转发完立刻退出，ccvoice 没在运行时什么都不做。
-  SessionEnd 删掉本会话的朗读开关；如果是 /clear，开关交给紧接着的 SessionStart（新会话）接着用。
+As a hook (stdin is the hook JSON):
+  Stop is forwarded to the background ccvoice only if /speak on was used in this session;
+  UserPromptSubmit is always forwarded (so ccvoice stops reading). It exits right after; nothing happens if ccvoice isn't running.
+  SessionEnd removes this session's flag; on /clear the flag is handed to the SessionStart (new session) that follows.
 
-作为开关：
+As a switch:
   python -I hook.py speak <session_id> [on|off|restart]
-      不写就是切换；on 时后台没在运行就先启动，代码或配置改过就重启；restart 总是重启
-  python -I hook.py quit    关掉后台 ccvoice；各会话的朗读开关保留，下次启动后照旧
+      No argument toggles; on starts the background process if needed and restarts it if code or settings changed; restart always restarts
+  python -I hook.py quit    stop the background ccvoice; each session's flag is kept for next time
 """
 import hashlib
 import json
@@ -20,16 +20,19 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with -I, so add our folder for messages.py
+import messages  # noqa: E402
+from messages import t  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 STATE_DIR = Path.home() / ".cache" / "ccvoice"
 SOCKET_PATH = STATE_DIR / "speak.sock"
 PID_FILE = STATE_DIR / "ccvoice.pid"
-VERSION_FILE = STATE_DIR / "ccvoice.version"  # 后台程序启动时的代码和配置版本
-CLEAR_CARRY = STATE_DIR / "clear-carry"  # /clear 时把朗读开关交给新会话
-STALE_DAYS = 7  # 朗读开关这么多天没用过就清掉（会话异常退出时留下的）
+VERSION_FILE = STATE_DIR / "ccvoice.version"  # code/settings version the background process started with
+CLEAR_CARRY = STATE_DIR / "clear-carry"  # hands the flag to the new session on /clear
+STALE_DAYS = 7  # flags unused this many days are removed (left behind by crashed sessions)
 LOG_FILE = STATE_DIR / "ccvoice.log"
-SESSIONS_DIR = STATE_DIR / "sessions"  # 每个打开了朗读的会话一个空文件
-NO_PERMISSION = "没有收到监听按键的权限"  # 和 hotkey.PERMISSION_HINT 开头一致
+SESSIONS_DIR = STATE_DIR / "sessions"  # one empty file per session with spoken replies on
 
 
 def _flag(session_id: str) -> Path:
@@ -38,9 +41,9 @@ def _flag(session_id: str) -> Path:
 
 
 def code_version() -> str:
-    """代码和配置的指纹：任何一个文件改过，结果就不一样。"""
+    """Fingerprint of the code and settings: changes whenever any of the files changes."""
     files = sorted((ROOT / "ccvoice").glob("*.py")) + [
-        ROOT / n for n in ("config.toml", "pyproject.toml", "uv.lock")]
+        ROOT / n for n in ("config.toml", "config.local.toml", "pyproject.toml", "uv.lock")]
     h = hashlib.sha1()
     for f in files:
         try:
@@ -51,7 +54,7 @@ def code_version() -> str:
 
 
 def write_ready_files(pid: int):
-    """后台程序就绪时调用。PID_FILE 是 /speak on 判断“已就绪”的标志，所以最后写。"""
+    """Called when the background process is ready. PID_FILE tells /speak on it is ready, so it's written last."""
     VERSION_FILE.write_text(code_version())
     PID_FILE.write_text(str(pid))
 
@@ -80,7 +83,7 @@ def _alive(pid: int | None) -> bool:
 
 
 def _prune_flags():
-    """清掉很久没用过的朗读开关（每次朗读都会刷新开关文件的时间）。"""
+    """Remove flags that haven't been used for a long time (each spoken reply refreshes the file's time)."""
     cutoff = time.time() - STALE_DAYS * 86400
     for f in SESSIONS_DIR.glob("*"):
         try:
@@ -98,7 +101,7 @@ def send(data: bytes) -> bool:
             s.sendall(data)
         return True
     except OSError:
-        return False  # ccvoice 没在运行
+        return False  # ccvoice isn't running
 
 
 def running() -> bool:
@@ -119,7 +122,7 @@ def hook():
                 CLEAR_CARRY.write_text(str(time.time()))
         return
     if event == "SessionStart":
-        # /clear：上一个会话开着朗读的话，新会话接着开
+        # /clear: if the previous session had spoken replies on, keep them on in the new one
         if msg.get("source") == "clear" and sid and CLEAR_CARRY.exists():
             try:
                 fresh = time.time() - float(CLEAR_CARRY.read_text()) < 30
@@ -132,36 +135,34 @@ def hook():
         return
     if event == "Stop":
         if not sid or not _flag(sid).exists():
-            return  # 本会话没打开朗读
-        _flag(sid).touch()  # 记下最近用过，免得被当成过期开关清掉
+            return  # spoken replies are off in this session
+        _flag(sid).touch()  # mark as recently used so it isn't pruned as stale
     send(data)
 
 
-def start_daemon(timeout: float = 60) -> str:
-    """在后台启动 ccvoice（脱离终端，日志写到 LOG_FILE），等到它就绪再返回。"""
+def start_daemon(timeout: float = 60, started: str = "d_started") -> str:
+    """Start ccvoice in the background (detached, logging to LOG_FILE) and return once it's ready."""
     if running():
-        return "ccvoice 已在后台运行。"
+        return t("d_already_running")
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     _prune_flags()
-    PID_FILE.unlink(missing_ok=True)  # 上次没退干净留下的
+    PID_FILE.unlink(missing_ok=True)  # left over from an unclean exit
     with open(LOG_FILE, "wb") as log:
         proc = subprocess.Popen(
             [sys.executable, "-u", "-m", "ccvoice"], cwd=ROOT,
             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-            start_new_session=True)  # 新会话：关掉启动它的终端也不受影响
+            start_new_session=True)  # new session: survives closing the terminal that started it
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         if proc.poll() is not None:
-            return f"ccvoice 启动失败，日志：{LOG_FILE}\n{_log_tail()}"
+            return t("d_start_failed", log=LOG_FILE, tail=_log_tail())
         if PID_FILE.exists() and running():
-            msg = "已在后台启动 ccvoice，按住快捷键就能说话。"
-            if NO_PERMISSION in _log_tail():
-                msg += ("\n但它没有监听按键的权限：请在 系统设置 → 隐私与安全性 → 辅助功能"
-                        "（新版叫 Device Control and Data Access）和 输入监控 里打开"
-                        "运行 Claude Code 的终端 App，Cmd+Q 重开终端后再试。")
+            msg = t(started)
+            if t("perm_hint")[:24] in _log_tail():  # the daemon logs perm_hint in the same language
+                msg += "\n" + t("d_no_permission")
             return msg
         time.sleep(0.3)
-    return f"ccvoice 还在启动（第一次运行要下载模型），稍后再试。日志：{LOG_FILE}"
+    return t("d_still_starting", log=LOG_FILE)
 
 
 def _log_tail(n: int = 15) -> str:
@@ -172,8 +173,9 @@ def _log_tail(n: int = 15) -> str:
 
 
 def speak(session_id: str, action: str = ""):
+    messages.set_language(messages.language_from_config())
     if not session_id or session_id.startswith("${"):
-        print("拿不到当前会话的 ID，无法切换朗读。")
+        print(t("no_session"))
         return
     flag = _flag(session_id)
     action = action.strip().lower()
@@ -182,31 +184,31 @@ def speak(session_id: str, action: str = ""):
         SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
         flag.touch()
         if action == "restart" and running():
-            print(restart_daemon("已重启 ccvoice"))
+            print(restart_daemon("d_restarted"))
         elif running() and _daemon_version() != code_version():
-            print(restart_daemon("代码或配置有更新，已重启 ccvoice"))
+            print(restart_daemon("d_updated"))
         else:
             print(start_daemon())
-        print("本会话已开启朗读。")
+        print(t("speak_on"))
     else:
         flag.unlink(missing_ok=True)
-        send(json.dumps({"hook_event_name": "UserPromptSubmit"}).encode())  # 停掉正在读的
-        print("本会话已关闭朗读（快捷键说话仍可用，/speak-quit 可关掉后台程序）。")
+        send(json.dumps({"hook_event_name": "UserPromptSubmit"}).encode())  # stop what is being read
+        print(t("speak_off"))
 
 
 def _daemon_version() -> str:
     try:
         return VERSION_FILE.read_text().strip()
     except OSError:
-        return ""  # 旧版本的后台程序没写版本，也当作需要重启
+        return ""  # older daemons wrote no version; treat as needing a restart
 
 
 def stop_daemon(timeout: float = 10) -> bool:
-    """关掉后台 ccvoice 并等它真正退出。返回原来是否在运行。"""
+    """Stop the background ccvoice and wait until it has exited. Returns whether it was running."""
     pid = _pid()
     if send(json.dumps({"ccvoice": "quit"}).encode()):
         pass
-    elif _alive(pid):  # socket 不通但进程还在（比如卡住了）
+    elif _alive(pid):  # socket unreachable but the process is alive (e.g. stuck)
         os.kill(pid, signal.SIGTERM)
     else:
         return False
@@ -216,17 +218,14 @@ def stop_daemon(timeout: float = 10) -> bool:
     return True
 
 
-def restart_daemon(what: str) -> str:
+def restart_daemon(started: str) -> str:
     stop_daemon()
-    msg = start_daemon()
-    return msg.replace("已在后台启动 ccvoice", what, 1)
+    return start_daemon(started=started)
 
 
 def quit_daemon():
-    if stop_daemon():
-        print("已关掉后台 ccvoice。各会话的朗读开关都保留着，下次 /speak on 启动后照旧朗读。")
-    else:
-        print("ccvoice 没在后台运行。")
+    messages.set_language(messages.language_from_config())
+    print(t("quit_done" if stop_daemon() else "quit_not_running"))
 
 
 if __name__ == "__main__":

@@ -1,8 +1,23 @@
 # ccvoice
 
+```
+     .---.
+    |:::::|      ___    ___  __   __   ___   (_)   ___    ___
+    |:::::|     / __|  / __| \ \ / /  / _ \  | |  / __|  / _ \
+  | |:::::| |  | (__  | (__   \ V /  | (_) | | | | (__  |  __/
+  |  '---'  |   \___|  \___|   \_/    \___/  |_|  \___|  \___|
+   '-._ _.-'
+       |         talk to Claude Code, and hear it talk back
+     __|__
+```
+
 English | [简体中文](README.zh-CN.md)
 
 **Talk to Claude Code by voice: hold a hotkey to dictate (transcribed locally), and hear Claude's replies read aloud. Works in Chinese, Japanese, Spanish and English, with English tech terms mixed in.**
+
+<!-- Demo GIF: save the recording as docs/demo.gif, then remove this comment's markers:
+![ccvoice demo](docs/demo.gif)
+-->
 
 ## What it does
 
@@ -174,6 +189,7 @@ Claude finishes → Stop hook → background process (local Unix socket) → con
 
 - **Dictation is fully local**: recording and transcription happen on your Mac, and no audio is uploaded.
 - **Spoken replies use Microsoft's online service**: the text of Claude's reply (with code and similar content removed) is sent to Microsoft's servers for synthesis. If that's a concern, leave spoken replies off and use dictation only.
+- **One-time translation for other languages**: for languages other than `zh`, `ja`, `es` and `en`, ccvoice's own program messages (not your speech or Claude's replies) are sent once to Claude through your Claude Code to be translated, then cached.
 
 ## Known limitations
 

@@ -161,6 +161,8 @@ def main():
 
     speaker = _make_speaker(cfg)
     close_server = _start_server(cfg, speaker)
+    if not messages.has_translation(cfg.language):
+        threading.Thread(target=_translate, args=(cfg, args.config, speaker), daemon=True).start()
     hk = HotkeyListener(cfg.hotkey, cfg.mode, on_start, on_stop)
     hk.start()
     if not hk.trusted:
@@ -199,6 +201,25 @@ def _make_speaker(cfg):
     from .tts import Speaker
     return Speaker(cfg.tts_voice, cfg.tts_rate, cfg.tts_pitch,
                    log=lambda m: print(m, flush=True))
+
+
+def _translate(cfg, config_path, speaker):
+    """Translate messages and language text for a language without hand-written ones (see translate.py),
+    then switch to them without a restart."""
+    from . import translate
+    name = cfg.lang.name
+    print(t("translating", name=name), flush=True)
+    try:
+        translate.translate(cfg.language)
+    except Exception as e:
+        print(t("translate_failed", name=name, e=e), flush=True)
+    messages.set_language(cfg.language)
+    fresh = config_mod.load(config_path)
+    cfg.lang, cfg.initial_prompt, cfg.tts_voice = fresh.lang, fresh.initial_prompt, fresh.tts_voice
+    if speaker:
+        speaker.voice = cfg.tts_voice
+    if messages.has_translation(cfg.language):
+        print(t("translated", name=cfg.lang.name) + f" (voice: {cfg.tts_voice})", flush=True)
 
 
 def _start_server(cfg, speaker):

@@ -7,10 +7,12 @@
 #   [hotkey]
 #   key = "f15"
 
-# Main language: zh (Chinese), ja (Japanese), es (Spanish), en (English).
+# Main language: any language code Whisper supports, e.g. en, zh, ja, es, fr, de, ko, pt.
 # Every language except en expects English tech terms mixed in. Each language has its own default
 # recognition prompt, voice, rate, pitch, reading length and hallucination filters (see ccvoice/languages.py);
 # the matching settings below use those defaults when left empty.
+# zh, ja and es are hand-tuned. For any other language, ccvoice asks your Claude Code once to translate its
+# messages and picks a native voice; the result is cached in ~/.cache/ccvoice/lang/.
 language = "en"
 
 [hotkey]

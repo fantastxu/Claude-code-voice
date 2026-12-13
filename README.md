@@ -15,7 +15,7 @@ It's for people who would rather talk than type, want to hear Claude's answer wh
 
 ## Features
 
-- **Your language, with English mixed in**: Choose Chinese (`zh`), Japanese (`ja`), Spanish (`es`) or English (`en`). Recognition is fixed to that language, with a prompt telling the model to expect English tech terms (commit, deploy, function…), the way developers actually talk. Chinese is the most tested; the other languages have so far only been tried with synthesized speech.
+- **Your language, with English mixed in**: Use any language Whisper supports (`en`, `zh`, `ja`, `es`, `fr`, `de`, `ko`, …). Recognition is fixed to that language, with a prompt telling the model to expect English tech terms (commit, deploy, function…), the way developers actually talk. Chinese, Japanese and Spanish are hand-tuned. For any other language, ccvoice asks your Claude Code once to translate its messages and picks a native voice, then caches the result. Chinese is the most tested; the other languages have so far only been tried with synthesized speech.
 - **Cleaned-up transcripts**: After transcription, ccvoice applies a correction table, drops phrases Whisper tends to invent on silence and noise (such as "Thanks for watching"), fixes punctuation (full-width next to Chinese and Japanese text), and adds a final period.
 - **Natural mixed-language speech**: Replies are read with Microsoft's neural voices through edge-tts. The Chinese voices pronounce English words inside Chinese sentences clearly. We compared it with the local Kokoro model, and edge-tts was clearly better at mixed speech.
 - **Fully local transcription**: On Apple Silicon it uses mlx-whisper and takes about 0.6 s per sentence. Your audio never leaves your Mac, and no API key is needed.
@@ -44,7 +44,7 @@ There are three ways to install. Whichever you pick, you still need to grant the
 Paste this into Claude Code:
 
 ```
-Clone https://github.com/fantastxu/Claude-code-voice into a folder of my choice and run its install.sh. Set its language to the one I'm writing in (create config.local.toml with language = "zh", "ja", "es" or "en"). Then tell me which macOS permissions I still need to grant by hand.
+Clone https://github.com/fantastxu/Claude-code-voice into a folder of my choice and run its install.sh. Set its language to the one I'm writing in (create config.local.toml with language = "<code>", e.g. "zh", "ja", "fr"). Then tell me which macOS permissions I still need to grant by hand.
 ```
 
 ### Option 2: install script
@@ -94,7 +94,7 @@ After changing permissions, **quit the terminal completely with Cmd+Q** and reop
 
 1. Pick your language. The default is English; for another language, create `config.local.toml` in the project folder:
    ```toml
-   language = "ja"   # zh, ja, es or en
+   language = "ja"   # any Whisper language code: zh, ja, es, fr, de, ko, ...
    ```
 2. Restart Claude Code and type in a session:
    ```
@@ -130,7 +130,7 @@ key = "f15"
 
 | Setting | Description |
 |---|---|
-| `language` | Main language: `zh` (Chinese), `ja` (Japanese), `es` (Spanish), `en` (English). Every language except `en` expects English tech terms mixed in. Each one comes with its own default prompt, voice and filters (see `ccvoice/languages.py`); the language-specific settings below fall back to these defaults when left empty. Program messages (terminal output, menu bar, `/speak` replies) also use this language |
+| `language` | Main language: any language code Whisper supports, e.g. `en`, `zh`, `ja`, `es`, `fr`, `de`, `ko`. Every language except `en` expects English tech terms mixed in. Each one comes with its own default prompt, voice and filters (see `ccvoice/languages.py`); the language-specific settings below fall back to these defaults when left empty. Program messages (terminal output, menu bar, `/speak` replies) also use this language. `zh`, `ja` and `es` are hand-tuned; for other languages, the first `/speak on` asks your Claude Code to translate the messages in the background (once, about 15 seconds, a small amount of your Claude usage) and picks a native edge-tts voice. Until it finishes, or if Claude isn't available, messages stay in English |
 | `hotkey.key` | Trigger key, e.g. `alt_r` (right Option), `f15`, `ctrl+alt+space`. Run `uv run python -m ccvoice --detect-key` and press a key to see its name |
 | `hotkey.mode` | `hold`: hold to talk, release to stop. `toggle`: press once to start, again to stop |
 | `output.mode` | `paste`: paste into the focused window. `print`: only print in the terminal |

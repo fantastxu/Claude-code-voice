@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with -I, so add our folder for messages.py
+import languages  # noqa: E402
 import messages  # noqa: E402
 from messages import t  # noqa: E402
 
@@ -173,7 +174,8 @@ def _log_tail(n: int = 15) -> str:
 
 
 def speak(session_id: str, action: str = ""):
-    messages.set_language(messages.language_from_config())
+    lang = messages.language_from_config()
+    messages.set_language(lang)
     if not session_id or session_id.startswith("${"):
         print(t("no_session"))
         return
@@ -190,6 +192,8 @@ def speak(session_id: str, action: str = ""):
         else:
             print(start_daemon())
         print(t("speak_on"))
+        if lang in languages.WHISPER_LANGUAGES and not messages.has_translation(lang):
+            print(t("translating", name=languages.WHISPER_LANGUAGES[lang].title()))
     else:
         flag.unlink(missing_ok=True)
         send(json.dumps({"hook_event_name": "UserPromptSubmit"}).encode())  # stop what is being read

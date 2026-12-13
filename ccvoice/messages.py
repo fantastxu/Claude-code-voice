@@ -1,10 +1,15 @@
-"""User-facing messages in every supported language. Missing translations fall back to English.
+"""User-facing messages. Missing translations fall back to English.
+
+zh, ja and es are translated by hand below. Any other language is translated once by Claude (translate.py)
+and cached in ~/.cache/ccvoice/lang/<code>.json; until then, English is used.
 
 Standard library only: hook.py imports this module directly (it runs without the package on sys.path).
-The language follows `language` in config.toml; call set_language() once at startup.
+The language follows `language` in the settings; call set_language() once at startup.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import tomllib
 from pathlib import Path
 
@@ -12,7 +17,9 @@ try:
     from . import configfile
 except ImportError:  # imported by hook.py as a top-level module
     import configfile
+CACHE_DIR = Path.home() / ".cache" / "ccvoice" / "lang"
 _lang = "en"
+_cached: dict[str, str] = {}  # Claude's translations for the current language
 
 M: dict[str, dict[str, str]] = {
     # ---- config / startup errors ----
@@ -350,6 +357,12 @@ M: dict[str, dict[str, str]] = {
         "ja": "ccvoice を終了しました。各セッションの読み上げ設定は保持され、次に /speak on で起動すると元どおり読み上げます。",
         "es": "ccvoice se detuvo. La configuración de lectura de cada sesión se conserva y vuelve a aplicarse tras /speak on.",
     },
+    "translating": {
+        "en": "ccvoice is translating its messages into {name} in the background (one time only). "
+              "Until that finishes, they're shown in English.",
+    },
+    "translated": {"en": "Translated ccvoice's messages into {name}."},
+    "translate_failed": {"en": "Couldn't translate ccvoice's messages into {name} ({e}); using English for now."},
     "quit_not_running": {
         "en": "ccvoice isn't running in the background.",
         "zh": "ccvoice 没在后台运行。",
@@ -360,8 +373,36 @@ M: dict[str, dict[str, str]] = {
 
 
 def set_language(code: str):
-    global _lang
+    """Use this language from now on (also reloads Claude's cached translation, if there is one)."""
+    global _lang, _cached
     _lang = code
+    _cached = {} if is_builtin(code) else load_cache(code).get("messages", {})
+
+
+def is_builtin(code: str) -> bool:
+    return code in M["bye"]
+
+
+def cache_path(code: str) -> Path:
+    return CACHE_DIR / f"{code}.json"
+
+
+def load_cache(code: str) -> dict:
+    try:
+        data = json.loads(cache_path(code).read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def source_hash() -> str:
+    """Changes whenever the English messages change, so cached translations are refreshed."""
+    en = {k: v["en"] for k, v in M.items()}
+    return hashlib.sha1(json.dumps(en, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def has_translation(code: str) -> bool:
+    return is_builtin(code) or load_cache(code).get("source") == source_hash()
 
 
 def language_from_config(path: Path | None = None) -> str:
@@ -375,4 +416,8 @@ def language_from_config(path: Path | None = None) -> str:
 
 def t(key: str, /, **kw) -> str:
     texts = M[key]
-    return texts.get(_lang, texts["en"]).format(**kw)
+    text = texts.get(_lang) or _cached.get(key) or texts["en"]
+    try:
+        return text.format(**kw)
+    except (KeyError, IndexError, ValueError):  # a broken translation must never break the program
+        return texts["en"].format(**kw)

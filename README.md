@@ -1,70 +1,180 @@
 # ccvoice
 
-在 Mac 上用中文和 Claude Code 语音交流。方案见 [claude-code-voice.md](claude-code-voice.md)。
+English | [简体中文](README.zh-CN.md)
 
-当前进度：**里程碑 3**：
-- **说**：按全局快捷键录音，在本地转写（苹果芯片用 mlx-whisper，其它机器可用 faster-whisper），把文字粘贴到当前焦点窗口（比如 Claude Code 所在的终端）。
-- **听**：在 Claude Code 会话里用 `/speak on` 启动后台程序并开启朗读后，每次回复完通过 Stop hook 把回复清洗后用 edge-tts 流式读出来；按快捷键说话或发送新消息时停止朗读。
+**Talk to Claude Code in Chinese: hold a hotkey to dictate (transcribed locally), and hear Claude's replies read aloud.**
 
-## 运行
+## What it does
 
-```bash
-uv run python -m ccvoice                # 开始使用（默认按住右 Option 说话）
-uv run python -m ccvoice --detect-key   # 查看某个键在配置里怎么写
-uv run python -m ccvoice --file a.wav   # 不用麦克风，转写一个音频文件
-uv run python -m ccvoice --say "你好"    # 试听朗读的音色和语速
+ccvoice is a small macOS voice tool that adds speaking and listening to [Claude Code](https://claude.com/claude-code):
+
+- **Speak (voice input)**: Hold a hotkey (right Option by default) anywhere and talk. When you release it, a Whisper model transcribes your speech on your Mac and pastes the text into the focused window. It isn't limited to Claude Code: it works in terminals, browsers and chat apps too. Think of it as a local Chinese dictation tool.
+- **Listen (spoken replies)**: Type `/speak on` in a Claude Code session. After every reply, ccvoice turns the answer into listenable text and reads it aloud in a natural Chinese voice. It stops the moment you start talking or send a new message.
+
+It's for people who would rather talk than type, want to hear Claude's answer while looking at code, or simply speak Chinese faster than they type it.
+
+## Features
+
+- **Built for Chinese speakers**: Recognition is fixed to Chinese, with a prompt telling the model to expect English tech terms (commit, deploy, function…). After transcription, ccvoice applies a correction table, drops phrases Whisper tends to invent on silence and noise (such as "请不吝点赞" and "谢谢观看"), converts punctuation next to Chinese text to full-width, and adds a final period.
+- **Natural mixed Chinese–English speech**: Replies are read with Microsoft's neural Chinese voices through edge-tts, which pronounce English words inside Chinese sentences clearly. We compared it with the local Kokoro model, and edge-tts was clearly better at mixed speech.
+- **Fully local transcription**: On Apple Silicon it uses mlx-whisper and takes about 0.6 s per sentence. Your audio never leaves your Mac, and no API key is needed.
+- **Speech-friendly cleanup**: Code blocks, tables, links and Markdown symbols are skipped. File paths are read as just the file name (`ccvoice/stt.py:20` becomes "stt.py"). Long replies are cut off with a note to read the rest on screen.
+- **Streaming playback you can interrupt**: Text is split into sentences. The first one plays as soon as it's synthesized while the rest are generated in the background. Pressing the hotkey or sending a new message stops playback at once.
+- **Per-session switch**: `/speak on` and `/speak off` affect only the current session. Many Claude Code windows share one background process, so they never talk over each other. The setting carries over after `/clear`.
+- **Always know what it's doing**: Short sounds mark the start and end of recording. A microphone icon in the menu bar turns red while recording, orange while transcribing, and back to normal when idle.
+- **Free**: No sign-up, no API key, no usage fees.
+
+## Requirements
+
+- **macOS**. Apple Silicon (M-series) is recommended for transcription.
+  - Intel Macs: switch the engine to faster-whisper (see [Configuration](#configuration)). It's slower.
+  - Windows and Linux aren't supported yet: pasting and the background messaging only have macOS implementations.
+- [uv](https://docs.astral.sh/uv/) for the Python environment. It installs Python 3.11 for you.
+- [ffmpeg](https://ffmpeg.org/) to decode audio for playback.
+- [Claude Code](https://claude.com/claude-code). Not needed if you only want dictation.
+- Internet access for spoken replies. Transcription works offline, but the first run downloads a ~1.6 GB model from Hugging Face.
+
+## Installation
+
+There are three ways to install. Whichever you pick, you still need to grant the [macOS permissions](#macos-permissions) yourself afterwards: macOS doesn't let any script or AI do that for you.
+
+### Option 1: let Claude Code install it
+
+Paste this into Claude Code:
+
+```
+Clone https://github.com/fantastxu/Claude-code-voice into a folder of my choice and run its install.sh. Then tell me which macOS permissions I still need to grant by hand.
 ```
 
-### 在 Claude Code 里用（推荐）
+### Option 2: install script
 
-先装一次：
+Requires [Homebrew](https://brew.sh).
 
 ```bash
-uv run python -m ccvoice --install-hooks    # 加入 Stop / UserPromptSubmit / SessionStart / SessionEnd hook 和 /speak、/speak-quit 命令
-uv run python -m ccvoice --uninstall-hooks  # 全部移除，其它 hook 不受影响
+git clone https://github.com/fantastxu/Claude-code-voice.git
+cd Claude-code-voice
+./install.sh
 ```
 
-平时什么都不运行。在任意一个 Claude Code 会话里：
+The script installs uv and ffmpeg if they're missing, installs the Python dependencies (with faster-whisper on Intel Macs), adds the Claude Code hooks, and prints the remaining manual steps.
 
-- `/speak on`：后台没在运行就先启动 ccvoice（不占终端窗口，快捷键说话立即可用），并开启**本会话**的朗读。代码或 config.toml 改过的话，会自动重启后台程序让改动生效
-- `/speak off`：关闭本会话的朗读，快捷键说话仍可用
-- `/speak restart`：重启后台程序，并开启本会话的朗读
-- `/speak`：切换本会话的朗读
-- `/speak-quit`：关掉后台的 ccvoice。各会话的朗读开关保留，下次任何一个会话 `/speak on` 启动后，原来开着朗读的会话照旧朗读
+### Option 3: step by step
 
-后台程序的日志在 `~/.cache/ccvoice/ccvoice.log`。它从 Claude Code 里启动，沿用运行 Claude Code 的终端 App 的麦克风、输入监控、辅助功能权限。朗读开关按会话记录：`/clear` 之后会自动沿用；会话退出时开关自动删掉；异常退出留下的开关 7 天没用过会被清掉。
+```bash
+# 1. Install the tools (skip if you already have them)
+brew install uv ffmpeg
 
-上面的 `uv run python -m ccvoice` 是前台运行方式，用于调试；不要和后台的同时运行，否则一次说话会粘贴两遍。
+# 2. Get the project; any directory works
+git clone https://github.com/fantastxu/Claude-code-voice.git
+cd Claude-code-voice
 
-- 朗读由后台的 ccvoice 负责：hook 脚本（ccvoice/hook.py）只把消息转给它，然后立刻退出。ccvoice 没在运行、或本会话没开启朗读时，hook 什么都不做。
-- 装完后，已经打开的 Claude Code 会话要重启才会生效。
-- 只读自然语言部分：代码块、表格、链接不读，路径只读文件名；太长时只读前 `tts.max_chars` 个字。
-- edge-tts 是微软的在线服务（非官方接口），回复文字会发到微软服务器合成语音。
+# 3. Install Python dependencies
+uv sync
 
-## 设置
+# 4. Add the hooks and the /speak commands to Claude Code
+uv run python -m ccvoice --install-hooks
+```
 
-所有设置都在 [config.toml](config.toml) 里：
+Step 4 edits `~/.claude/settings.json`. It first backs up the file as `settings.json.bak` and leaves your other hooks alone. It also adds the `/speak` and `/speak-quit` commands under `~/.claude/skills/`.
 
-- `hotkey.key`：触发键，例如 `alt_r`、`f15`、`f16`、`ctrl+alt+space`。
-- `hotkey.mode`：`hold` 是按住说话、松开结束；`toggle` 是按一下开始、再按一下结束。
-- `output.mode`：`paste` 是粘贴到当前焦点窗口，`print` 是只打印。
-- `output.auto_enter`：粘贴后是否自动按回车发送，默认关。
-- `stt.engine`：转写引擎。`auto`（默认）在苹果芯片的 Mac 上用 mlx-whisper，其它机器用 faster-whisper；也可以直接写 `mlx` 或 `faster-whisper`。用 faster-whisper 前先运行一次 `uv sync --extra faster`。
-- `stt.model`：转写模型，留空用引擎的默认模型。
-- `audio.silence_rms`：静音门限。每次识别都会打印实测音量，按需调整。
-- `corrections`：识别后的纠错表。
-- `tts.enabled` / `voice` / `rate` / `pitch` / `max_chars`：朗读开关、音色、语速、音调、最长朗读字数。
-- `feedback.start_sound` / `stop_sound` / `sound_volume`：开始、结束录音的提示音（系统提示音的名字，留空不放）和音量。
-- `feedback.menubar`：菜单栏图标。空闲时是普通的话筒，录音中变红，识别中变橙；点开可以退出 ccvoice。
+> The installed hooks point to the project's current location. If you move the folder later, run step 4 again from the new place.
 
-## macOS 权限
+## macOS permissions
 
-以下权限都授给运行它的终端 App，比如 Terminal、iTerm2 或 Ghostty：
+Grant all three to **the terminal app that runs Claude Code** (Terminal, iTerm2, Ghostty, …):
 
-1. **麦克风**：第一次录音时系统会弹窗询问。
-2. **输入监控**：用来监听全局快捷键。去 系统设置 → 隐私与安全性 → 输入监控，打开你的终端 App。
-3. **辅助功能**（新版 macOS 叫 Device Control and Data Access）：用来模拟按 Cmd+V 粘贴，监听快捷键时 pynput 也会检查它，所以只开输入监控不够。去 系统设置 → 隐私与安全性 → 辅助功能，打开同一个终端 App。没有这个权限时，按键会被系统静默丢掉，看起来就是什么都没粘贴进去。
+1. **Microphone**: macOS asks the first time you record. Click Allow.
+2. **Input Monitoring**: needed to listen for the global hotkey. Go to System Settings → Privacy & Security → Input Monitoring and turn on your terminal app.
+3. **Accessibility** (called Device Control and Data Access on newer macOS): needed to simulate Cmd+V. Hotkey listening checks this permission too, so Input Monitoring alone isn't enough. Go to System Settings → Privacy & Security → Accessibility and turn on the same terminal app.
 
-使用时让 ccvoice 在一个单独的终端窗口里运行，把焦点放在 Claude Code 的窗口上再说话。
+After changing permissions, **quit the terminal completely with Cmd+Q** and reopen it. Without Accessibility, macOS silently drops the simulated keys, so it looks like nothing was pasted.
 
-改完权限后，要用 Cmd+Q 完全退出终端，再重新打开。
+## Quick start
+
+1. Restart Claude Code and type in a session:
+   ```
+   /speak on
+   ```
+   The first time, this starts ccvoice in the background and downloads and warms up the model, which can take a while.
+2. Focus Claude Code's input box, **hold right Option, speak, and release**. The transcribed text is pasted in. Check it and press Enter to send.
+3. When Claude finishes replying, you'll hear it. To interrupt, just hold the hotkey and start your next sentence.
+
+## Commands in Claude Code
+
+| Command | What it does |
+|---|---|
+| `/speak on` | Turn on spoken replies for this session. Starts the background process if needed, and restarts it automatically if the code or `config.toml` has changed |
+| `/speak off` | Turn off spoken replies for this session. Dictation still works |
+| `/speak` | Toggle spoken replies for this session |
+| `/speak restart` | Restart the background process and turn on spoken replies for this session |
+| `/speak-quit` | Stop the background process. Each session's setting is kept and takes effect again next time it starts |
+
+The setting is tracked per session. It's removed when a session exits normally, carries over after `/clear`, and is cleaned up after 7 days without use if a session crashed.
+
+## Configuration
+
+All settings live in [`config.toml`](config.toml) at the project root, and each one is commented in the file. After editing, run `/speak on` in Claude Code and the background process restarts with the new settings.
+
+| Setting | Description |
+|---|---|
+| `hotkey.key` | Trigger key, e.g. `alt_r` (right Option), `f15`, `ctrl+alt+space`. Run `uv run python -m ccvoice --detect-key` and press a key to see its name |
+| `hotkey.mode` | `hold`: hold to talk, release to stop. `toggle`: press once to start, again to stop |
+| `output.mode` | `paste`: paste into the focused window. `print`: only print in the terminal |
+| `output.auto_enter` | Press Enter after pasting. Off by default so you can check the text first |
+| `output.restore_clipboard` | Restore the previous clipboard contents after pasting |
+| `feedback.start_sound` / `stop_sound` / `sound_volume` | Sounds for the start and end of recording (names from `/System/Library/Sounds`; leave empty for none) and their volume |
+| `feedback.menubar` | Show the menu bar icon |
+| `stt.engine` | Transcription engine: `auto` (default: mlx on Apple Silicon, faster-whisper elsewhere), `mlx`, or `faster-whisper`. Run `uv sync --extra faster` once before using faster-whisper |
+| `stt.model` | Transcription model. Leave empty for the engine's default |
+| `stt.initial_prompt` | Prompt for the model. Adding project and command names you often say improves accuracy |
+| `audio.silence_rms` | Silence threshold. Every transcription prints the measured loudness to help you tune it |
+| `filter.hallucination_phrases` | Results containing any of these phrases are discarded |
+| `corrections` | Correction table: `"wrong" = "right"` |
+| `tts.voice` / `rate` / `pitch` | Voice, speed and pitch. List the Chinese voices with `uv run edge-tts --list-voices \| grep zh-CN` |
+| `tts.max_chars` | Maximum characters to read; the rest is left for the screen. 0 means no limit |
+
+## Other commands
+
+```bash
+uv run python -m ccvoice                    # Run in the foreground (for debugging; logs go to the terminal)
+uv run python -m ccvoice --file a.wav       # Transcribe an audio file instead of the microphone
+uv run python -m ccvoice --say "你好"        # Preview the voice and speed
+uv run python -m ccvoice --uninstall-hooks  # Remove the hooks and /speak commands from Claude Code
+```
+
+Don't run the foreground version while the background one is running, or every utterance gets pasted twice. The background log is at `~/.cache/ccvoice/ccvoice.log`.
+
+## How it works
+
+```
+Hold hotkey → record (sounddevice) → transcribe locally (mlx-whisper / faster-whisper) → clean up → paste
+
+Claude finishes → Stop hook → background process (local Unix socket) → convert to listenable text
+               → edge-tts streams sentence by sentence → ffmpeg decodes → playback
+```
+
+- The hook script (`ccvoice/hook.py`) uses only the Python standard library. It hands the message to the background process and exits immediately, so Claude Code never waits on it.
+- `/speak on` starts the background process automatically, without a terminal window. It uses your terminal app's microphone and keyboard permissions.
+
+## Privacy
+
+- **Dictation is fully local**: recording and transcription happen on your Mac, and no audio is uploaded.
+- **Spoken replies use Microsoft's online service**: the text of Claude's reply (with code and similar content removed) is sent to Microsoft's servers for synthesis. If that's a concern, leave spoken replies off and use dictation only.
+
+## Known limitations
+
+- **macOS only**, and transcription works best on Apple Silicon.
+- **edge-tts is an unofficial API**: it uses the service behind Microsoft Edge's Read Aloud. It's free but could be throttled or stop working, and it isn't meant for commercial use. Nothing is read aloud without an internet connection.
+- **No summaries for long replies**: only the beginning is read; the rest is on screen.
+- **The menu bar icon may be hidden**: on MacBooks with a notch, a crowded menu bar can hide it behind the notch. With an external display, look in that display's menu bar.
+- **Noise can cause misrecognition**: an accidental press that only records background noise occasionally produces garbage text. Raise `audio.silence_rms` if this happens.
+
+## Troubleshooting
+
+- **Nothing happens when I press the hotkey**: check Input Monitoring and Accessibility, then quit the terminal with Cmd+Q and reopen it. The log at `~/.cache/ccvoice/ccvoice.log` shows a hint when permission is missing.
+- **Text is recognized but not pasted**: usually the Accessibility permission is missing.
+- **No spoken replies**: make sure you ran `/speak on` in that session and that you're online. Right after installing the hooks, restart any Claude Code sessions that were already open.
+
+## License
+
+[MIT](LICENSE)

@@ -13,13 +13,17 @@ _URL = re.compile(r"https?://\S+")
 _INLINE_CODE = re.compile(r"`([^`\n]*)`")
 # Paths: /a/b, ~/a, ./a, a/b.py, a/b.py:12. ASCII only, so Chinese like "和/或" isn't taken as a path
 _PATH = re.compile(r"(?:~|\.{1,2})?/[A-Za-z0-9_.\-/]+|[A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)+(?::\d+)?")
+_SLASH_COMMAND = re.compile(r"/[A-Za-z][A-Za-z0-9_\-]*")  # /speak, /speak-quit, /clear: read as they are
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
 _SENT_END = re.compile(r"[。！？!?；;]|\.(?=\s|$)")
 _CLAUSE_END = re.compile(r"[，,、：:]")
 
 
 def _basename(path: str) -> str:
-    """ccvoice/stt.py:20 → stt.py; directories and paths without a file name are dropped."""
+    """ccvoice/stt.py:20 → stt.py; directories and paths without a file name are dropped.
+    A slash command such as /speak is kept as it is."""
+    if _SLASH_COMMAND.fullmatch(path):
+        return path
     name = re.sub(r":\d+$", "", path).rstrip("/").rsplit("/", 1)[-1]
     return name if "." in name.strip(".") else ""
 

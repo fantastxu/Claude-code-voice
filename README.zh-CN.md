@@ -15,9 +15,7 @@
 
 **用语音和 Claude Code 对话：按住快捷键说话，本地转写；Claude 回复完自动朗读。支持中文、日文、西班牙文和英文，都能夹着英文术语说。**
 
-<!-- 演示 GIF：把录屏存成 docs/demo.gif，再去掉这段注释的标记：
-![ccvoice 演示](docs/demo.gif)
--->
+![ccvoice 演示：输入 /speak on，按住右 Option 说出问题，转写的文字粘贴进 Claude Code，回复被读出来](docs/demo.gif)
 
 ## 它能做什么
 

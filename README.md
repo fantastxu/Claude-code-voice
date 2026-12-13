@@ -15,9 +15,7 @@ English | [简体中文](README.zh-CN.md)
 
 **Talk to Claude Code by voice: hold a hotkey to dictate (transcribed locally), and hear Claude's replies read aloud. Works in Chinese, Japanese, Spanish and English, with English tech terms mixed in.**
 
-<!-- Demo GIF: save the recording as docs/demo.gif, then remove this comment's markers:
-![ccvoice demo](docs/demo.gif)
--->
+![ccvoice demo: /speak on, hold right Option and ask a question, the transcript is pasted into Claude Code, and the reply is read aloud](docs/demo.gif)
 
 ## What it does
 

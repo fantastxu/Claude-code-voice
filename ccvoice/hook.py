@@ -219,6 +219,11 @@ def stop_daemon(timeout: float = 10) -> bool:
     end = time.monotonic() + timeout
     while time.monotonic() < end and (SOCKET_PATH.exists() or _alive(pid)):
         time.sleep(0.1)
+    if _alive(pid):  # hung while exiting: don't leave it behind with its menu bar icon
+        os.kill(pid, signal.SIGKILL)
+        end = time.monotonic() + 2
+        while time.monotonic() < end and _alive(pid):
+            time.sleep(0.1)
     return True
 
 

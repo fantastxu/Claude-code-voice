@@ -185,7 +185,11 @@ def main():
         close_server()
         clear_ready_files(os.getpid())
         _discard_tty_input()
-    sys.exit(0)
+    # Exit without the interpreter's normal shutdown: sounddevice's atexit handler (Pa_Terminate) can deadlock
+    # stopping an audio stream, leaving a hung process with a frozen menu bar icon. Our cleanup is already done.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 def _warmup(tr: Transcriber):

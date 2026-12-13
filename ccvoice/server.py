@@ -16,7 +16,7 @@ from .hook import SOCKET_PATH
 HOOK_SCRIPT = Path(__file__).resolve().parent / "hook.py"
 SETTINGS = Path.home() / ".claude" / "settings.json"
 SKILLS_DIR = Path.home() / ".claude" / "skills"
-EVENTS = ("Stop", "UserPromptSubmit")
+EVENTS = ("Stop", "UserPromptSubmit", "SessionStart", "SessionEnd")
 
 
 class AlreadyRunning(RuntimeError):
@@ -96,11 +96,12 @@ allowed-tools: Bash({base} *)
     return {
         "speak": skill(
             "speak",
-            "开关本会话的语音朗读（ccvoice）。/speak on 开启（后台没运行会先启动），/speak off 关闭，不带参数就是切换。",
-            "speak ${CLAUDE_SESSION_ID} $ARGUMENTS", "[on|off]"),
+            "开关本会话的语音朗读（ccvoice）。/speak on 开启（后台没运行会先启动，代码或配置改过会自动重启），"
+            "/speak off 关闭，/speak restart 重启后台程序，不带参数就是切换。",
+            "speak ${CLAUDE_SESSION_ID} $ARGUMENTS", "[on|off|restart]"),
         "speak-quit": skill(
             "speak-quit",
-            "关掉后台的 ccvoice 语音程序（快捷键说话和朗读都停止）。",
+            "关掉后台的 ccvoice 语音程序（快捷键说话和朗读都停止；各会话的朗读开关保留）。",
             "quit"),
     }
 
@@ -162,7 +163,7 @@ def install_hooks():
     print(f"已在 {SETTINGS} 加入 {' / '.join(EVENTS)} hook（原文件备份为 settings.json.bak）。")
     print(f"已加入 /speak、/speak-quit 命令：{SKILLS_DIR}")
     print("平时什么都不运行：在 Claude Code 里输入 /speak on 才在后台启动 ccvoice 并开启本会话朗读；")
-    print("/speak off 关闭本会话朗读；/speak-quit 关掉后台程序。")
+    print("/speak off 关闭本会话朗读；/speak restart 重启后台程序；/speak-quit 关掉后台程序。")
     print("已经打开的 Claude Code 会话需要重启才会生效。")
 
 

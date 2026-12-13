@@ -13,6 +13,7 @@ import os
 import queue
 import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -20,16 +21,17 @@ import numpy as np
 
 from . import config as config_mod
 from . import paste, server
-from .hook import PID_FILE
+from .feedback import IDLE, RECORDING, TRANSCRIBING, MenuBar, Sounds
+from .hook import clear_ready_files, write_ready_files
 from .hotkey import PERMISSION_HINT, HotkeyListener, detect_keys
 from .recorder import SR, Recorder, loudness
 from .readable import to_speech
 from .stt import Transcriber, clean, load_audio
 
 
-def process(audio: np.ndarray, cfg, tr: Transcriber) -> str | None:
+def process(audio: np.ndarray, cfg, tr: Transcriber, skip: float = 0.0) -> str | None:
     dur = len(audio) / SR
-    vol = loudness(audio)
+    vol = loudness(audio[int(SR * skip):]) if dur > skip else 0.0
     info = f"{dur:.1f}s 音量 {vol:.3f}"
     if dur < cfg.min_seconds:
         print(f"  （太短，丢弃：{info}）", flush=True)
@@ -81,47 +83,40 @@ def main():
         tr = Transcriber(cfg)
     except RuntimeError as e:
         sys.exit(str(e))
-    print(f"加载模型并预热（{tr.engine}：{tr.model}）……", flush=True)
-    t = time.perf_counter()
-    tr.warmup()
-    print(f"就绪（{time.perf_counter() - t:.1f}s）", flush=True)
 
     if args.file:
+        _warmup(tr)
         process(load_audio(args.file), cfg, tr)
         return
 
-    speaker = _make_speaker(cfg)
-    close_server = _start_server(cfg, speaker)
-    signal.signal(signal.SIGTERM, _raise_interrupt)  # /speak-quit 和 kill 都走正常退出
+    stopping = threading.Event()
+    menubar = None
+
+    def shutdown(*_):
+        stopping.set()
+        if menubar:
+            menubar.stop()
+
+    signal.signal(signal.SIGTERM, shutdown)  # /speak-quit 和 kill 都走正常退出
+    signal.signal(signal.SIGINT, shutdown)
 
     rec = Recorder()
     jobs: queue.Queue[np.ndarray] = queue.Queue()
+    ready = threading.Event()
+    sounds = Sounds(cfg.start_sound, cfg.stop_sound, cfg.sound_volume)
+    skip = 0.25 if sounds.has_start else 0.0  # 开头的提示音可能被麦克风录进去，算音量时跳过
+    state = {"recording": False}
 
-    def on_start():
-        if speaker:
-            speaker.stop()  # 开口说话就打断朗读
-        try:
-            rec.start()
-            print("● 录音中……", flush=True)
-        except Exception as e:  # 麦克风打不开时不退出
-            print(f"  （打开麦克风失败：{e}）", flush=True)
+    def set_state(st: str):
+        if menubar:
+            menubar.set_state(st)
 
-    def on_stop():
-        jobs.put(rec.stop())
-
-    hk = HotkeyListener(cfg.hotkey, cfg.mode, on_start, on_stop)
-    hk.start()
-    if not hk.trusted:
-        print(PERMISSION_HINT, flush=True)
-    how = "按住说话，松开结束" if cfg.mode == "hold" else "按一下开始，再按一下结束"
-    where = "粘贴到当前焦点窗口" + ("并回车" if cfg.auto_enter else "") \
-        if cfg.output == "paste" else "只打印"
-    print(f"快捷键：{cfg.hotkey}（{how}）。输出：{where}。Ctrl+C 退出。", flush=True)
-    PID_FILE.write_text(str(os.getpid()))  # 最后才写：/speak on 以它为“已就绪”的标志
-
-    try:
-        while True:  # 转写放在主线程，按键回调只负责开关录音
-            text = process(jobs.get(), cfg, tr)
+    def worker():
+        # 模型在这个线程里加载和使用（MLX 要求在同一个线程里用）
+        _warmup(tr)
+        ready.set()
+        while True:
+            text = process(jobs.get(), cfg, tr, skip=skip)
             if text and cfg.output == "paste":
                 try:
                     paste.wait_modifiers_released(hk.held)
@@ -130,18 +125,69 @@ def main():
                                 restore_clipboard=cfg.restore_clipboard)
                 except Exception as e:
                     print(f"  （粘贴失败：{e}）", flush=True)
-    except KeyboardInterrupt:
+            if jobs.empty() and not state["recording"]:
+                set_state(IDLE)
+
+    def on_start():
+        if speaker:
+            speaker.stop()  # 开口说话就打断朗读
+        try:
+            rec.start()
+        except Exception as e:  # 麦克风打不开时不退出
+            print(f"  （打开麦克风失败：{e}）", flush=True)
+            return
+        state["recording"] = True
+        sounds.start()
+        set_state(RECORDING)
+        print("● 录音中……", flush=True)
+
+    def on_stop():
+        if not state["recording"]:
+            return
+        state["recording"] = False
+        audio = rec.stop()
+        sounds.stop()
+        set_state(TRANSCRIBING)
+        jobs.put(audio)
+
+    threading.Thread(target=worker, daemon=True).start()
+    while not ready.wait(0.2):  # 等模型就绪；期间收到退出信号也能退
+        if stopping.is_set():
+            sys.exit(0)
+
+    speaker = _make_speaker(cfg)
+    close_server = _start_server(cfg, speaker)
+    hk = HotkeyListener(cfg.hotkey, cfg.mode, on_start, on_stop)
+    hk.start()
+    if not hk.trusted:
+        print(PERMISSION_HINT, flush=True)
+    how = "按住说话，松开结束" if cfg.mode == "hold" else "按一下开始，再按一下结束"
+    where = "粘贴到当前焦点窗口" + ("并回车" if cfg.auto_enter else "") \
+        if cfg.output == "paste" else "只打印"
+    print(f"快捷键：{cfg.hotkey}（{how}）。输出：{where}。Ctrl+C 退出。", flush=True)
+    if cfg.menubar:
+        menubar = MenuBar(f"快捷键 {cfg.hotkey}：{how}", shutdown)
+    write_ready_files(os.getpid())  # 最后才写：/speak on 以它为“已就绪”的标志
+
+    try:
+        if menubar and not stopping.is_set():
+            menubar.run()  # 主线程跑菜单栏的事件循环，直到 shutdown()
+        else:
+            while not stopping.wait(0.5):
+                pass
         print("\n再见。")
     finally:
         close_server()
-        if PID_FILE.exists() and PID_FILE.read_text().strip() == str(os.getpid()):
-            PID_FILE.unlink()
+        clear_ready_files(os.getpid())
         _discard_tty_input()
     sys.exit(0)
 
 
-def _raise_interrupt(*_):
-    raise KeyboardInterrupt
+def _warmup(tr: Transcriber):
+    print(f"加载模型并预热（{tr.engine}：{tr.model}）……", flush=True)
+    t = time.perf_counter()
+    tr.warmup()
+    print(f"就绪（{time.perf_counter() - t:.1f}s）", flush=True)
 
 
 def _make_speaker(cfg):

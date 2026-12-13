@@ -21,6 +21,14 @@ auto_enter = false
 # 粘贴完把剪贴板恢复成原来的内容
 restore_clipboard = true
 
+[feedback]
+# 开始 / 结束录音时的提示音：/System/Library/Sounds 里的名字（Tink、Pop、Morse、Bottle、Purr……），留空 "" 就不放
+start_sound = "Tink"
+stop_sound = "Pop"
+sound_volume = 0.3
+# 菜单栏图标：空闲是普通颜色，录音中变红，识别中变橙
+menubar = true
+
 [stt]
 # 转写引擎：
 #   auto：苹果芯片的 Mac 用 mlx，其它机器（Intel Mac、Windows、Linux）用 faster-whisper

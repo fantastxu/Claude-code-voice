@@ -3,11 +3,14 @@
 作为 hook（stdin 是 hook 的 JSON）：
   Stop 只在本会话用 /speak on 打开过朗读时，才转给后台的 ccvoice；
   UserPromptSubmit 总是转发（让 ccvoice 停止朗读）。转发完立刻退出，ccvoice 没在运行时什么都不做。
+  SessionEnd 删掉本会话的朗读开关；如果是 /clear，开关交给紧接着的 SessionStart（新会话）接着用。
 
 作为开关：
-  python -I hook.py speak <session_id> [on|off]   不写 on/off 就是切换；on 时后台没在运行就先启动
-  python -I hook.py quit                          关掉后台 ccvoice，并关闭所有会话的朗读
+  python -I hook.py speak <session_id> [on|off|restart]
+      不写就是切换；on 时后台没在运行就先启动，代码或配置改过就重启；restart 总是重启
+  python -I hook.py quit    关掉后台 ccvoice；各会话的朗读开关保留，下次启动后照旧
 """
+import hashlib
 import json
 import os
 import signal
@@ -21,6 +24,9 @@ ROOT = Path(__file__).resolve().parent.parent
 STATE_DIR = Path.home() / ".cache" / "ccvoice"
 SOCKET_PATH = STATE_DIR / "speak.sock"
 PID_FILE = STATE_DIR / "ccvoice.pid"
+VERSION_FILE = STATE_DIR / "ccvoice.version"  # 后台程序启动时的代码和配置版本
+CLEAR_CARRY = STATE_DIR / "clear-carry"  # /clear 时把朗读开关交给新会话
+STALE_DAYS = 7  # 朗读开关这么多天没用过就清掉（会话异常退出时留下的）
 LOG_FILE = STATE_DIR / "ccvoice.log"
 SESSIONS_DIR = STATE_DIR / "sessions"  # 每个打开了朗读的会话一个空文件
 NO_PERMISSION = "没有收到监听按键的权限"  # 和 hotkey.PERMISSION_HINT 开头一致
@@ -29,6 +35,59 @@ NO_PERMISSION = "没有收到监听按键的权限"  # 和 hotkey.PERMISSION_HIN
 def _flag(session_id: str) -> Path:
     safe = "".join(c for c in session_id if c.isalnum() or c in "-_")
     return SESSIONS_DIR / safe
+
+
+def code_version() -> str:
+    """代码和配置的指纹：任何一个文件改过，结果就不一样。"""
+    files = sorted((ROOT / "ccvoice").glob("*.py")) + [
+        ROOT / n for n in ("config.toml", "pyproject.toml", "uv.lock")]
+    h = hashlib.sha1()
+    for f in files:
+        try:
+            h.update(f"{f.name}:{f.stat().st_mtime_ns}\n".encode())
+        except OSError:
+            pass
+    return h.hexdigest()[:12]
+
+
+def write_ready_files(pid: int):
+    """后台程序就绪时调用。PID_FILE 是 /speak on 判断“已就绪”的标志，所以最后写。"""
+    VERSION_FILE.write_text(code_version())
+    PID_FILE.write_text(str(pid))
+
+
+def clear_ready_files(pid: int):
+    if PID_FILE.exists() and PID_FILE.read_text().strip() == str(pid):
+        PID_FILE.unlink(missing_ok=True)
+        VERSION_FILE.unlink(missing_ok=True)
+
+
+def _pid() -> int | None:
+    try:
+        return int(PID_FILE.read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _alive(pid: int | None) -> bool:
+    if pid is None:
+        return False
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _prune_flags():
+    """清掉很久没用过的朗读开关（每次朗读都会刷新开关文件的时间）。"""
+    cutoff = time.time() - STALE_DAYS * 86400
+    for f in SESSIONS_DIR.glob("*"):
+        try:
+            if f.stat().st_mtime < cutoff:
+                f.unlink()
+        except OSError:
+            pass
 
 
 def send(data: bytes) -> bool:
@@ -52,10 +111,29 @@ def hook():
         msg = json.loads(data)
     except ValueError:
         return
-    if msg.get("hook_event_name") == "Stop":
-        sid = msg.get("session_id") or ""
+    event, sid = msg.get("hook_event_name"), msg.get("session_id") or ""
+    if event == "SessionEnd":
+        if sid and _flag(sid).exists():
+            _flag(sid).unlink(missing_ok=True)
+            if msg.get("reason") == "clear":
+                CLEAR_CARRY.write_text(str(time.time()))
+        return
+    if event == "SessionStart":
+        # /clear：上一个会话开着朗读的话，新会话接着开
+        if msg.get("source") == "clear" and sid and CLEAR_CARRY.exists():
+            try:
+                fresh = time.time() - float(CLEAR_CARRY.read_text()) < 30
+            except (OSError, ValueError):
+                fresh = False
+            CLEAR_CARRY.unlink(missing_ok=True)
+            if fresh:
+                SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+                _flag(sid).touch()
+        return
+    if event == "Stop":
         if not sid or not _flag(sid).exists():
             return  # 本会话没打开朗读
+        _flag(sid).touch()  # 记下最近用过，免得被当成过期开关清掉
     send(data)
 
 
@@ -64,6 +142,7 @@ def start_daemon(timeout: float = 60) -> str:
     if running():
         return "ccvoice 已在后台运行。"
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    _prune_flags()
     PID_FILE.unlink(missing_ok=True)  # 上次没退干净留下的
     with open(LOG_FILE, "wb") as log:
         proc = subprocess.Popen(
@@ -97,11 +176,17 @@ def speak(session_id: str, action: str = ""):
         print("拿不到当前会话的 ID，无法切换朗读。")
         return
     flag = _flag(session_id)
-    on = {"on": True, "off": False}.get(action.strip().lower(), not flag.exists())
+    action = action.strip().lower()
+    on = {"on": True, "off": False, "restart": True}.get(action, not flag.exists())
     if on:
         SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
         flag.touch()
-        print(start_daemon())
+        if action == "restart" and running():
+            print(restart_daemon("已重启 ccvoice"))
+        elif running() and _daemon_version() != code_version():
+            print(restart_daemon("代码或配置有更新，已重启 ccvoice"))
+        else:
+            print(start_daemon())
         print("本会话已开启朗读。")
     else:
         flag.unlink(missing_ok=True)
@@ -109,19 +194,38 @@ def speak(session_id: str, action: str = ""):
         print("本会话已关闭朗读（快捷键说话仍可用，/speak-quit 可关掉后台程序）。")
 
 
-def quit_daemon():
-    for f in SESSIONS_DIR.glob("*"):
-        f.unlink(missing_ok=True)
+def _daemon_version() -> str:
+    try:
+        return VERSION_FILE.read_text().strip()
+    except OSError:
+        return ""  # 旧版本的后台程序没写版本，也当作需要重启
+
+
+def stop_daemon(timeout: float = 10) -> bool:
+    """关掉后台 ccvoice 并等它真正退出。返回原来是否在运行。"""
+    pid = _pid()
     if send(json.dumps({"ccvoice": "quit"}).encode()):
-        end = time.monotonic() + 5
-        while SOCKET_PATH.exists() and time.monotonic() < end:
-            time.sleep(0.1)
-        print("已关掉后台 ccvoice，所有会话的朗读也已关闭。")
-        return
-    try:  # socket 不通但进程还在（比如卡住了）
-        os.kill(int(PID_FILE.read_text().strip()), signal.SIGTERM)
-        print("已关掉后台 ccvoice，所有会话的朗读也已关闭。")
-    except (OSError, ValueError):
+        pass
+    elif _alive(pid):  # socket 不通但进程还在（比如卡住了）
+        os.kill(pid, signal.SIGTERM)
+    else:
+        return False
+    end = time.monotonic() + timeout
+    while time.monotonic() < end and (SOCKET_PATH.exists() or _alive(pid)):
+        time.sleep(0.1)
+    return True
+
+
+def restart_daemon(what: str) -> str:
+    stop_daemon()
+    msg = start_daemon()
+    return msg.replace("已在后台启动 ccvoice", what, 1)
+
+
+def quit_daemon():
+    if stop_daemon():
+        print("已关掉后台 ccvoice。各会话的朗读开关都保留着，下次 /speak on 启动后照旧朗读。")
+    else:
         print("ccvoice 没在后台运行。")
 
 

@@ -99,6 +99,7 @@ _PUNCT_RUN = re.compile(r"[，,、；;：:\s]*([。！？!?])[，,。！？!?\s]
 _SOFT_END = re.compile(r"[，,、；;：:\s]+$")
 _HARD_END = ("。", "！", "？", "!", "?", "…", ".", "”", "」", "）", ")")
 _CJK = re.compile(r"[\u4e00-\u9fff]")
+_WORDISH = re.compile(r"[\u4e00-\u9fffA-Za-z]")
 _FULL = {",": "，", "?": "？", "!": "！", ":": "：", ";": "；", ".": "。"}
 # 紧挨着汉字的半角标点（前面是汉字，或后面跳过空格是汉字）；“.” 只在前面是汉字时换，
 # 免得把 config.toml、3.14 这类写法改坏
@@ -117,6 +118,8 @@ def clean(text: str, cfg: Config) -> str | None:
     if not text:
         return None
     if any(p and p in text for p in cfg.hallucination_phrases):
+        return None
+    if not _WORDISH.search(text):  # 只有数字和符号（比如 “3,0%1%0%”）：噪声上编出来的
         return None
     for wrong, right in cfg.corrections.items():
         text = text.replace(wrong, right)

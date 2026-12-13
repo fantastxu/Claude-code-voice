@@ -20,18 +20,19 @@ uv run python -m ccvoice --say "你好"    # 试听朗读的音色和语速
 先装一次：
 
 ```bash
-uv run python -m ccvoice --install-hooks    # 加入 Stop / UserPromptSubmit hook 和 /speak、/speak-quit 命令
+uv run python -m ccvoice --install-hooks    # 加入 Stop / UserPromptSubmit / SessionStart / SessionEnd hook 和 /speak、/speak-quit 命令
 uv run python -m ccvoice --uninstall-hooks  # 全部移除，其它 hook 不受影响
 ```
 
 平时什么都不运行。在任意一个 Claude Code 会话里：
 
-- `/speak on`：后台没在运行就先启动 ccvoice（不占终端窗口，快捷键说话立即可用），并开启**本会话**的朗读
+- `/speak on`：后台没在运行就先启动 ccvoice（不占终端窗口，快捷键说话立即可用），并开启**本会话**的朗读。代码或 config.toml 改过的话，会自动重启后台程序让改动生效
 - `/speak off`：关闭本会话的朗读，快捷键说话仍可用
+- `/speak restart`：重启后台程序，并开启本会话的朗读
 - `/speak`：切换本会话的朗读
-- `/speak-quit`：关掉后台的 ccvoice，所有会话的朗读也一起关闭
+- `/speak-quit`：关掉后台的 ccvoice。各会话的朗读开关保留，下次任何一个会话 `/speak on` 启动后，原来开着朗读的会话照旧朗读
 
-后台程序的日志在 `~/.cache/ccvoice/ccvoice.log`。它从 Claude Code 里启动，沿用运行 Claude Code 的终端 App 的麦克风、输入监控、辅助功能权限。朗读开关按会话记录，`/clear` 之后算新会话，需要重新开启。
+后台程序的日志在 `~/.cache/ccvoice/ccvoice.log`。它从 Claude Code 里启动，沿用运行 Claude Code 的终端 App 的麦克风、输入监控、辅助功能权限。朗读开关按会话记录：`/clear` 之后会自动沿用；会话退出时开关自动删掉；异常退出留下的开关 7 天没用过会被清掉。
 
 上面的 `uv run python -m ccvoice` 是前台运行方式，用于调试；不要和后台的同时运行，否则一次说话会粘贴两遍。
 
@@ -53,6 +54,8 @@ uv run python -m ccvoice --uninstall-hooks  # 全部移除，其它 hook 不受�
 - `audio.silence_rms`：静音门限。每次识别都会打印实测音量，按需调整。
 - `corrections`：识别后的纠错表。
 - `tts.enabled` / `voice` / `rate` / `pitch` / `max_chars`：朗读开关、音色、语速、音调、最长朗读字数。
+- `feedback.start_sound` / `stop_sound` / `sound_volume`：开始、结束录音的提示音（系统提示音的名字，留空不放）和音量。
+- `feedback.menubar`：菜单栏图标。空闲时是普通的话筒，录音中变红，识别中变橙；点开可以退出 ccvoice。
 
 ## macOS 权限
 

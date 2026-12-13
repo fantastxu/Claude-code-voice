@@ -30,6 +30,10 @@ class Config:
     tts_rate: str = "+10%"
     tts_pitch: str = "+20Hz"
     tts_max_chars: int = 200
+    start_sound: str = "Tink"   # 开始录音的提示音（/System/Library/Sounds 里的名字），空字符串不放
+    stop_sound: str = "Pop"     # 结束录音的提示音
+    sound_volume: float = 0.3
+    menubar: bool = True        # 菜单栏图标
 
 
 def load(path: Path | None = None) -> Config:
@@ -38,6 +42,7 @@ def load(path: Path | None = None) -> Config:
     hk, stt = raw.get("hotkey", {}), raw.get("stt", {})
     audio, flt = raw.get("audio", {}), raw.get("filter", {})
     out, tts = raw.get("output", {}), raw.get("tts", {})
+    fb = raw.get("feedback", {})
     d = Config()
     cfg = Config(
         hotkey=hk.get("key", d.hotkey),
@@ -59,6 +64,10 @@ def load(path: Path | None = None) -> Config:
         tts_rate=tts.get("rate", d.tts_rate),
         tts_pitch=tts.get("pitch", d.tts_pitch),
         tts_max_chars=int(tts.get("max_chars", d.tts_max_chars)),
+        start_sound=str(fb.get("start_sound", d.start_sound)),
+        stop_sound=str(fb.get("stop_sound", d.stop_sound)),
+        sound_volume=float(fb.get("sound_volume", d.sound_volume)),
+        menubar=bool(fb.get("menubar", d.menubar)),
     )
     if cfg.mode not in ("hold", "toggle"):
         raise ValueError(f"hotkey.mode 只能是 hold 或 toggle，现在是 {cfg.mode!r}")

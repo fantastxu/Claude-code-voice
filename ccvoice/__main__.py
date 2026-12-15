@@ -163,7 +163,14 @@ def main():
     close_server = _start_server(cfg, speaker)
     if not messages.has_translation(cfg.language):
         threading.Thread(target=_translate, args=(cfg, args.config, speaker), daemon=True).start()
-    hk = HotkeyListener(cfg.hotkey, cfg.mode, on_start, on_stop)
+    extra = {}
+    if speaker and cfg.tts_stop_key:
+        def stop_reading():
+            if speaker.busy():
+                speaker.stop()
+                print(t("tts_stopped", key=cfg.tts_stop_key), flush=True)
+        extra[cfg.tts_stop_key] = stop_reading
+    hk = HotkeyListener(cfg.hotkey, cfg.mode, on_start, on_stop, extra)
     hk.start()
     if not hk.trusted:
         print(t("perm_hint"), flush=True)

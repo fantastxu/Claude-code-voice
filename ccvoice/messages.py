@@ -232,6 +232,12 @@ M: dict[str, dict[str, str]] = {
         "ja": "  （1文の読み上げに失敗したためスキップ: {e}）",
         "es": "  (no se pudo leer una frase, se omite: {e})",
     },
+    "tts_stopped": {
+        "en": "  (reading stopped: {key})",
+        "zh": "  （已停止朗读：{key}）",
+        "ja": "  （読み上げを停止: {key}）",
+        "es": "  (lectura detenida: {key})",
+    },
     "already_running": {
         "en": "another ccvoice is already running; spoken replies go to it",
         "zh": "已经有一个 ccvoice 在运行，朗读消息会发给它",

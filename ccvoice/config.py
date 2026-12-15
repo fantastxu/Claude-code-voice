@@ -33,6 +33,7 @@ class Config:
     tts_rate: str = ""
     tts_pitch: str = ""
     tts_max_chars: int = -1
+    tts_stop_key: str = "esc"   # key that stops the reading; "" to turn off
     start_sound: str = "Tink"   # sound at the start of recording (name from /System/Library/Sounds); "" for none
     stop_sound: str = "Pop"     # sound at the end of recording
     sound_volume: float = 0.3
@@ -67,6 +68,7 @@ def load(path: Path | None = None) -> Config:
         tts_rate=tts.get("rate", d.tts_rate),
         tts_pitch=tts.get("pitch", d.tts_pitch),
         tts_max_chars=int(tts.get("max_chars", d.tts_max_chars)),  # 0 means no limit
+        tts_stop_key=str(tts.get("stop_key", d.tts_stop_key)).strip(),
         start_sound=str(fb.get("start_sound", d.start_sound)),
         stop_sound=str(fb.get("stop_sound", d.stop_sound)),
         sound_volume=float(fb.get("sound_volume", d.sound_volume)),

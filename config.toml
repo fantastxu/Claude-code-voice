@@ -73,6 +73,9 @@ pitch = ""
 # Read at most this many characters (cut at a paragraph); the rest is left for the screen. 0 means no limit.
 # If not set, the language's default is used (Chinese 200, Japanese 250, Spanish and English 500).
 # max_chars = 200
+# Key that stops the reading at once, from any app (Esc in Claude Code is the usual "stop" key).
+# Same names as [hotkey] key, combinations allowed. "" turns it off.
+stop_key = "esc"
 
 [audio]
 # Discard recordings shorter than this many seconds

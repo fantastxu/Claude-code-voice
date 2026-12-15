@@ -33,7 +33,7 @@ It's for people who would rather talk than type, want to hear Claude's answer wh
 - **Natural mixed-language speech**: Replies are read with Microsoft's neural voices through edge-tts. The Chinese voices pronounce English words inside Chinese sentences clearly. We compared it with the local Kokoro model, and edge-tts was clearly better at mixed speech.
 - **Fully local transcription**: On Apple Silicon it uses mlx-whisper and takes about 0.6 s per sentence. Your audio never leaves your Mac, and no API key is needed.
 - **Speech-friendly cleanup**: Code blocks, tables, links and Markdown symbols are skipped. File paths are read as just the file name (`ccvoice/stt.py:20` becomes "stt.py"). Long replies are cut off with a note to read the rest on screen.
-- **Streaming playback you can interrupt**: Text is split into sentences. The first one plays as soon as it's synthesized while the rest are generated in the background. Pressing the hotkey or sending a new message stops playback at once.
+- **Streaming playback you can interrupt**: Text is split into sentences. The first one plays as soon as it's synthesized while the rest are generated in the background. Pressing the hotkey, pressing Esc or sending a new message stops playback at once.
 - **Per-session switch**: `/speak on` and `/speak off` affect only the current session. Many Claude Code windows share one background process, so they never talk over each other. The setting carries over after `/clear`.
 - **Always know what it's doing**: Short sounds mark the start and end of recording. A microphone icon in the menu bar turns red while recording, orange while transcribing, and back to normal when idle.
 - **Free**: No sign-up, no API key, no usage fees.
@@ -115,7 +115,7 @@ After changing permissions, **quit the terminal completely with Cmd+Q** and reop
    ```
    The first time, this starts ccvoice in the background and downloads and warms up the model, which can take a while.
 3. Focus Claude Code's input box, **hold right Option, speak, and release**. The transcribed text is pasted in. Check it and press Enter to send.
-4. When Claude finishes replying, you'll hear it. To interrupt, just hold the hotkey and start your next sentence.
+4. When Claude finishes replying, you'll hear it. To interrupt, press Esc, or just hold the hotkey and start your next sentence.
 
 ## Commands in Claude Code
 

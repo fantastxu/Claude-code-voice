@@ -36,11 +36,14 @@ def parse(spec: str) -> frozenset[str]:
 
 class HotkeyListener:
     """Listen for global keys. hold: on_start when the whole combination is down, on_stop when any key is released;
-    toggle: alternate on_start / on_stop each time the combination is pressed. Auto-repeat is ignored."""
+    toggle: alternate on_start / on_stop each time the combination is pressed. Auto-repeat is ignored.
+    extra: more key specs, each calling its function when pressed (e.g. Esc to stop reading)."""
 
     def __init__(self, spec: str, mode: str,
-                 on_start: Callable[[], None], on_stop: Callable[[], None]):
+                 on_start: Callable[[], None], on_stop: Callable[[], None],
+                 extra: dict[str, Callable[[], None]] | None = None):
         self.combo = parse(spec)
+        self.extra = [(parse(k), fn) for k, fn in (extra or {}).items()]
         self.mode = mode
         self.on_start, self.on_stop = on_start, on_stop
         self.pressed: set[str] = set()
@@ -55,6 +58,9 @@ class HotkeyListener:
             if kid is None or kid in self.pressed:
                 return  # auto-repeat
             self.pressed.add(kid)
+        for combo, fn in self.extra:
+            if kid in combo and combo <= self.pressed:
+                fn()
         if not self.combo_down and self.combo <= self.pressed:
             self.combo_down = True
             if self.mode == "hold" or not self.recording:
